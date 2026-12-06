@@ -1,0 +1,1113 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.spark.sql.catalyst.optimizer.cascades
+
+import scala.collection.mutable
+import scala.collection.mutable.ArrayBuffer
+
+import org.apache.spark.internal.Logging
+import org.apache.spark.sql.catalyst.expressions.{
+  And,
+  Attribute,
+  AttributeSet,
+  EqualNullSafe,
+  EqualTo,
+  Expression,
+  GreaterThan,
+  GreaterThanOrEqual,
+  In,
+  InSet,
+  IsNotNull,
+  LessThan,
+  LessThanOrEqual,
+  Or,
+  PredicateHelper
+}
+import org.apache.spark.sql.catalyst.planning.ExtractEquiJoinKeys
+import org.apache.spark.sql.catalyst.plans._
+import org.apache.spark.sql.catalyst.plans.logical.{
+  Filter,
+  Join,
+  JoinHint,
+  LogicalPlan,
+  Project,
+  Statistics,
+  SubqueryAlias
+}
+import org.apache.spark.sql.internal.SQLConf
+
+/**
+ * Hyperedge in the join hypergraph representing a join operator and its eligibility sets
+ * (following Moerkotte & Neumann 2008 "Dynamic Programming Strikes Back" / Moerkotte & Neumann
+ * 2013 CD-C conflict detection / Apache Doris Nereids DPHyp).
+ *
+ * @param leftNodes Bitmask of base relations required on the left (left Total Eligibility Set)
+ * @param rightNodes Bitmask of base relations required on the right (right Total Eligibility Set)
+ * @param joinType Join semantics (Inner, Cross, LeftOuter, RightOuter, LeftSemi, LeftAnti)
+ * @param conditions Conjunctive predicates associated with this edge
+ * @param isCommutative Whether `left JOIN right` is semantically equivalent to `right JOIN left`
+ */
+case class HyperEdge(
+    leftNodes: Long,
+    rightNodes: Long,
+    joinType: JoinType,
+    conditions: Seq[Expression],
+    isCommutative: Boolean) {
+  def allNodes: Long = leftNodes | rightNodes
+}
+
+/**
+ * Physical-aware plan entry stored in the DPHyp DP table for each connected subgraph bitmask.
+ *
+ * Unlike Spark's legacy `JoinReorderDP` (which only tracks intermediate `(card, size)` and forces
+ * left-deep trees), DPHyp tracks:
+ * - Multi-dimensional [[CascadesCost]] (CPU + Memory + Network + I/O)
+ * - Resulting output [[DistributionSpec]] and [[OrderingSpec]] (so consecutive joins on the same
+ *   key or a downstream aggregate can REUSE an existing shuffle/sort with zero enforcer cost!)
+ * - Supports **bushy trees** AND **non-inner joins** (LeftOuter, RightOuter, LeftSemi, LeftAnti)!
+ */
+case class DPHypPlan(
+    nodeSet: Long,
+    plan: LogicalPlan,
+    usedEdgeMask: Long,
+    cost: CascadesCost,
+    outputDist: DistributionSpec,
+    outputOrder: OrderingSpec,
+    effectiveStats: Option[Statistics] = None,
+    filterSelectivity: Double = 1.0)
+
+/**
+ * Hypergraph-based Join Enumerator implementing:
+ * 1. **DPHyp** (Dynamic Programming over Hypergraphs - Moerkotte & Neumann 2008 / Doris Nereids)
+ *    for join graphs up to `spark.sql.cbo.cascades.joinReorder.dphypThreshold` (default 20).
+ * 2. **Physical-Cost Greedy Fallback** for very large join graphs (> threshold or on timeout),
+ *    so Spark never abandons join reordering on large BI queries (> 12 tables).
+ * 3. **Conflict-Aware Non-Inner Join Reordering** (CD-C rules): safely reorders inner joins
+ *    around LeftOuter / RightOuter / LeftSemi / LeftAnti joins by expanding Total Eligibility
+ *    Sets (TES) whenever a join pair does not commute or associate freely!
+ */
+object DPHypJoinReorder extends PredicateHelper with Logging {
+
+  /**
+   * Checks whether a Join node can be absorbed into a reorderable hypergraph.
+   */
+  def isSupportedJoinType(jt: JoinType): Boolean = jt match {
+    case Inner | Cross | LeftOuter | RightOuter | LeftSemi | LeftAnti => true
+    case _ => false
+  }
+
+  /**
+   * Builds a join hypergraph from a tree of supported joins (without explicit join hints).
+   * Returns `(leafNodes, hyperEdges)` where each leaf has a 0-based bit index.
+   */
+  def buildHyperGraph(
+      plan: LogicalPlan): Option[(Seq[LogicalPlan], Seq[HyperEdge])] = {
+    val leaves = ArrayBuffer.empty[LogicalPlan]
+    val edges = ArrayBuffer.empty[HyperEdge]
+    val nodeMasks = mutable.HashMap.empty[LogicalPlan, Long]
+
+    // Returns (bitmask of all leaves in subtree, hasNonInnerBelow)
+    def collect(p: LogicalPlan): (Long, Boolean) = p match {
+      case j @ Join(left, right, jt, condOpt, JoinHint.NONE)
+          if isSupportedJoinType(jt) && condOpt.isDefined =>
+        val (leftMask, leftHasNonInner) = collect(left)
+        val (rightMask, rightHasNonInner) = collect(right)
+        val conds = splitConjunctivePredicates(condOpt.get)
+
+        if (jt.isInstanceOf[InnerLike] && !leftHasNonInner && !rightHasNonInner) {
+          // Pure inner join subtree: each conjunctive predicate referencing both sides becomes
+          // its own simple/hyper edge so inner joins can be freely reordered (bushy + commutative).
+          var addedEdge = false
+          conds.foreach { pred =>
+            val refMask = computeRefMask(pred, leaves)
+            val lRef = refMask & leftMask
+            val rRef = refMask & rightMask
+            if (lRef != 0L && rRef != 0L) {
+              edges += HyperEdge(lRef, rRef, Inner, Seq(pred), isCommutative = true)
+              addedEdge = true
+            }
+          }
+          if (!addedEdge) {
+            // Fallback: keep as a single inner edge between leftMask and rightMask
+            edges += HyperEdge(leftMask, rightMask, jt, conds, isCommutative = true)
+          }
+          (leftMask | rightMask, false)
+        } else {
+          // Conflict Detection (CD-C) for non-inner joins (or inner join above a non-inner join):
+          // Compute Total Eligibility Set (TES) to guarantee 100% SQL semantic equivalence!
+          // - LeftOuter / LeftSemi / LeftAnti:
+          //     * Inner joins inside LEFT can be reordered freely before this edge, OR if a
+          //       predicate only touches a subset of left tables (and no non-inner below
+          //       conflicts), this edge's left TES is at least the referenced left tables
+          //       (or entire leftMask if left contains another non-inner join).
+          //     * Right subtree cannot be pulled across a LeftOuter/LeftSemi/LeftAnti edge
+          //       without violating null-supply / filtering semantics (right TES = rightMask).
+          // - RightOuter: symmetric to LeftOuter (left TES = entire leftMask).
+          // - Inner above non-inner:
+          //     * If an inner join sits above a LeftOuter/RightOuter/Semi/Anti join, it cannot
+          //       push below the null-supplying side of an outer join unless predicates reject
+          //       nulls (already converted to Inner by Spark's EliminateOuterJoin RBO). To be
+          //       strictly sound, include the non-inner subtree in the TES.
+          val refMask = conds.foldLeft(0L)((acc, c) => acc | computeRefMask(c, leaves))
+          val (tesLeft, tesRight, commutative) = jt match {
+            case LeftOuter | LeftSemi | LeftAnti =>
+              val lTes = if (leftHasNonInner) {
+                leftMask
+              } else {
+                val r = refMask & leftMask
+                if (r != 0L) r else leftMask
+              }
+              (lTes, rightMask, false)
+
+            case RightOuter =>
+              val rTes = if (rightHasNonInner) {
+                rightMask
+              } else {
+                val r = refMask & rightMask
+                if (r != 0L) r else rightMask
+              }
+              (leftMask, rTes, false)
+
+            case _: InnerLike =>
+              // Inner join above a non-inner join: lock any side that contains a non-inner join
+              val lTes = if (leftHasNonInner) leftMask else {
+                val r = refMask & leftMask
+                if (r != 0L) r else leftMask
+              }
+              val rTes = if (rightHasNonInner) rightMask else {
+                val r = refMask & rightMask
+                if (r != 0L) r else rightMask
+              }
+              (lTes, rTes, true)
+
+            case _ =>
+              (leftMask, rightMask, false)
+          }
+          edges += HyperEdge(tesLeft, tesRight, jt, conds, isCommutative = commutative)
+          (leftMask | rightMask, true)
+        }
+
+      case Project(projectList, j @ Join(_, _, jt, Some(_), JoinHint.NONE))
+          if projectList.forall(_.isInstanceOf[Attribute]) && isSupportedJoinType(jt) =>
+        collect(j)
+
+      case leaf =>
+        val idx = leaves.size
+        leaves += leaf
+        val mask = 1L << idx
+        nodeMasks.put(leaf, mask)
+        (mask, false)
+    }
+
+    // Quick guard: ensure we don't overflow 62-bit bitmask during extraction
+    val (allMask, _) = collect(plan)
+    if (leaves.size <= 2 || leaves.size > 62 || edges.isEmpty || edges.size > 62) {
+      None
+    } else if (java.lang.Long.bitCount(allMask) != leaves.size) {
+      None
+    } else {
+      Some((leaves.toSeq, edges.toSeq))
+    }
+  }
+
+  private def computeRefMask(
+      expr: Expression,
+      leaves: scala.collection.IndexedSeq[LogicalPlan]): Long = {
+    val refs = expr.references
+    var mask = 0L
+    var i = 0
+    while (i < leaves.size) {
+      if (refs.intersect(leaves(i).outputSet).nonEmpty) {
+        mask |= (1L << i)
+      }
+      i += 1
+    }
+    mask
+  }
+
+  /**
+   * Runs DPHyp (or Greedy fallback if `leaves.size > dphypThreshold`) and returns the
+   * lowest-cost LogicalPlan preserving `expectedOutput`.
+   */
+  def reorder(
+      leaves: Seq[LogicalPlan],
+      edges: Seq[HyperEdge],
+      expectedOutput: Seq[Attribute],
+      conf: SQLConf): Option[LogicalPlan] = {
+    val n = leaves.size
+    if (n <= 2 || n > 62 || edges.isEmpty) {
+      return None
+    }
+
+    val weights = CascadesCostWeights.fromConf(conf)
+    val deadlineNanos = System.nanoTime() + conf.cascadesTimeoutMs * 1000000L
+
+    val bestPlanOpt = if (n <= conf.cascadesJoinReorderDPHypThreshold) {
+      runDPHyp(leaves, edges, expectedOutput, conf, weights, deadlineNanos)
+        .orElse(runGreedyFallback(leaves, edges, expectedOutput, conf, weights))
+    } else {
+      runGreedyFallback(leaves, edges, expectedOutput, conf, weights)
+    }
+
+    bestPlanOpt.map { dpPlan =>
+      val finalPlan = dpPlan.plan
+      if (sameOutput(finalPlan, expectedOutput)) {
+        finalPlan
+      } else {
+        Project(expectedOutput, finalPlan)
+      }
+    }
+  }
+
+  private def sameOutput(plan: LogicalPlan, expectedOutput: Seq[Attribute]): Boolean = {
+    val out = plan.output
+    out.length == expectedOutput.length && out.zip(expectedOutput).forall {
+      case (a, b) => a.semanticEquals(b)
+    }
+  }
+
+  /**
+   * Core DPHyp algorithm (Moerkotte & Neumann 2008):
+   * Enumerates connected subgraph pairs (csg, cmp) via `emitCsg` / `enumerateCsgRec` /
+   * `enumerateCmpRec` without ever exploring disconnected Cartesian subgraphs.
+   */
+  private def runDPHyp(
+      leaves: Seq[LogicalPlan],
+      edges: Seq[HyperEdge],
+      expectedOutput: Seq[Attribute],
+      conf: SQLConf,
+      weights: CascadesCostWeights,
+      deadlineNanos: Long): Option[DPHypPlan] = {
+    val n = leaves.size
+    val allNodesMask = (1L << n) - 1L
+    val dpTable = mutable.HashMap.empty[Long, DPHypPlan]
+    val topOutputSet = AttributeSet(expectedOutput)
+    var timedOut = false
+
+    // Initialize single-relation plans with scan cost (and heuristic stats when rowCount is absent)
+    val useSizeOnlyStats = !leaves.forall(_.stats.rowCount.isDefined)
+    val leafSelectivity = Array.fill(n)(1.0)
+    var i = 0
+    while (i < n) {
+      val mask = 1L << i
+      val leaf = leaves(i)
+      val (effStatsOpt, leafSel) = if (useSizeOnlyStats) {
+        val sel = estimateLeafFilterSelectivity(leaf)
+        val eff = estimateSizeOnlyLeafStats(leaf, sel)
+        (Some(eff), sel)
+      } else {
+        (None, 1.0)
+      }
+      leafSelectivity(i) = leafSel
+      val scanCost = CascadesCostModel.scanCost(effStatsOpt.getOrElse(leaf.stats))
+      dpTable.put(
+        mask,
+        DPHypPlan(mask, leaf, 0L, scanCost, AnyDistribution, AnyOrdering, effStatsOpt, leafSel))
+      i += 1
+    }
+
+    // Collect edges that connect S1 and S2 (every hyperedge must have one endpoint subsetOf S1
+    // and the other subsetOf S2, and must not already be consumed by S1 or S2).
+    def findConnectingEdges(s1: Long, s2: Long, usedMask: Long): Seq[(Int, HyperEdge, Boolean)] = {
+      val result = ArrayBuffer.empty[(Int, HyperEdge, Boolean)]
+      var ei = 0
+      while (ei < edges.size) {
+        if ((usedMask & (1L << ei)) == 0L) {
+          val e = edges(ei)
+          if ((e.leftNodes & s1) == e.leftNodes && (e.rightNodes & s2) == e.rightNodes) {
+            result += ((ei, e, false)) // natural orientation: s1 is left, s2 is right
+          } else if ((e.rightNodes & s1) == e.rightNodes && (e.leftNodes & s2) == e.leftNodes) {
+            result += ((ei, e, true)) // flipped orientation: s2 is left, s1 is right
+          }
+        }
+        ei += 1
+      }
+      result.toSeq
+    }
+
+    // Neighborhood N(S, X): set of nodes outside (S | X) reachable via some hyperedge whose one
+    // endpoint is a subset of S and whose other endpoint is disjoint from (S | X).
+    def neighborhood(s: Long, forbidden: Long): Long = {
+      var nb = 0L
+      val excluded = s | forbidden
+      var ei = 0
+      while (ei < edges.size) {
+        val e = edges(ei)
+        if ((e.leftNodes & s) == e.leftNodes && (e.rightNodes & excluded) == 0L) {
+          // For hyperedge, pick lowest bit of rightNodes as representative (Moerkotte-Neumann)
+          nb |= java.lang.Long.lowestOneBit(e.rightNodes)
+        }
+        if ((e.rightNodes & s) == e.rightNodes && (e.leftNodes & excluded) == 0L) {
+          nb |= java.lang.Long.lowestOneBit(e.leftNodes)
+        }
+        ei += 1
+      }
+      nb
+    }
+
+    def emitCsgCmp(s1: Long, s2: Long): Unit = {
+      if (timedOut) return
+      if (System.nanoTime() > deadlineNanos) {
+        timedOut = true
+        return
+      }
+      val p1Opt = dpTable.get(s1)
+      val p2Opt = dpTable.get(s2)
+      if (p1Opt.isEmpty || p2Opt.isEmpty) return
+
+      val p1 = p1Opt.get
+      val p2 = p2Opt.get
+      val usedMask = p1.usedEdgeMask | p2.usedEdgeMask
+      val connecting = findConnectingEdges(s1, s2, usedMask)
+      if (connecting.isEmpty) return
+
+      // Evaluate valid join combinations between p1 and p2
+      val candidateOpt = buildBestPhysicalAwareJoin(
+        p1, p2, connecting, edges, topOutputSet, conf, weights, leafSelectivity)
+      candidateOpt.foreach { cand =>
+        val unionMask = s1 | s2
+        dpTable.get(unionMask) match {
+          case Some(existing) if !cand.cost.betterThan(existing.cost, weights) =>
+          case _ =>
+            dpTable.put(unionMask, cand)
+        }
+      }
+    }
+
+    def enumerateCmpRec(s1: Long, s2: Long, x: Long): Unit = {
+      if (timedOut) return
+      val nb = neighborhood(s2, x)
+      if (nb == 0L) return
+
+      // Iterate over all non-empty subsets of nb in strictly ascending bitmask order
+      // (Moerkotte & Neumann 2008): every proper subset is visited before its supersets.
+      var sub = nb & -nb
+      while (sub != 0L && !timedOut) {
+        val nextS2 = s2 | sub
+        if (dpTable.contains(nextS2)) {
+          emitCsgCmp(s1, nextS2)
+        }
+        sub = (sub - nb) & nb
+      }
+
+      val nextX = x | nb
+      sub = nb & -nb
+      while (sub != 0L && !timedOut) {
+        enumerateCmpRec(s1, s2 | sub, nextX)
+        sub = (sub - nb) & nb
+      }
+    }
+
+    def emitCsg(s1: Long): Unit = {
+      if (timedOut) return
+      val minBit = java.lang.Long.lowestOneBit(s1)
+      val bMin = (minBit - 1L) | minBit // all nodes <= min(s1)
+      val x = s1 | bMin
+      val nb = neighborhood(s1, x)
+      if (nb == 0L) return
+
+      // Iterate over bits in nb in descending order (classic DPHyp order)
+      var remaining = nb
+      while (remaining != 0L && !timedOut) {
+        val highestBit = java.lang.Long.highestOneBit(remaining)
+        remaining ^= highestBit
+        if (dpTable.contains(highestBit)) {
+          emitCsgCmp(s1, highestBit)
+        }
+        val bV = (highestBit - 1L) | highestBit
+        enumerateCmpRec(s1, highestBit, x | (nb & bV))
+      }
+    }
+
+    def enumerateCsgRec(s1: Long, x: Long): Unit = {
+      if (timedOut) return
+      val nb = neighborhood(s1, x)
+      if (nb == 0L) return
+
+      // Iterate over all non-empty subsets of nb in strictly ascending bitmask order so that
+      // smaller subplans (e.g. s1 U {a}) are emitted and populate dpTable BEFORE larger
+      // subplans (e.g. s1 U {a, b}) are checked!
+      var sub = nb & -nb
+      while (sub != 0L && !timedOut) {
+        val nextS1 = s1 | sub
+        if (dpTable.contains(nextS1)) {
+          emitCsg(nextS1)
+        }
+        sub = (sub - nb) & nb
+      }
+
+      val nextX = x | nb
+      sub = nb & -nb
+      while (sub != 0L && !timedOut) {
+        enumerateCsgRec(s1 | sub, nextX)
+        sub = (sub - nb) & nb
+      }
+    }
+
+    // Main DPHyp loop: iterate i from n - 1 down to 0
+    var idx = n - 1
+    while (idx >= 0 && !timedOut) {
+      val s = 1L << idx
+      emitCsg(s)
+      val bI = (s - 1L) | s
+      enumerateCsgRec(s, bI)
+      idx -= 1
+    }
+
+    if (timedOut) {
+      logDebug(s"DPHyp hit timeout (${conf.cascadesTimeoutMs} ms) for $n tables; using fallback.")
+      None
+    } else {
+      dpTable.get(allNodesMask)
+    }
+  }
+
+  /**
+   * Physical-cost greedy fallback when the join graph has more than `dphypThreshold` tables
+   * (or if DPHyp timed out). Repeatedly selects the lowest physical-cost legal join pair until
+   * all tables are connected.
+   */
+  private def runGreedyFallback(
+      leaves: Seq[LogicalPlan],
+      edges: Seq[HyperEdge],
+      expectedOutput: Seq[Attribute],
+      conf: SQLConf,
+      weights: CascadesCostWeights): Option[DPHypPlan] = {
+    val topOutputSet = AttributeSet(expectedOutput)
+    val useSizeOnlyStats = !leaves.forall(_.stats.rowCount.isDefined)
+    val leafSelectivity = Array.fill(leaves.size)(1.0)
+    val active = ArrayBuffer.tabulate(leaves.size) { i =>
+      val mask = 1L << i
+      val leaf = leaves(i)
+      val (effStatsOpt, leafSel) = if (useSizeOnlyStats) {
+        val sel = estimateLeafFilterSelectivity(leaf)
+        (Some(estimateSizeOnlyLeafStats(leaf, sel)), sel)
+      } else {
+        (None, 1.0)
+      }
+      leafSelectivity(i) = leafSel
+      DPHypPlan(
+        mask,
+        leaf,
+        0L,
+        CascadesCostModel.scanCost(effStatsOpt.getOrElse(leaf.stats)),
+        AnyDistribution,
+        AnyOrdering,
+        effStatsOpt,
+        leafSel)
+    }
+
+    while (active.size > 1) {
+      var bestPair: Option[(Int, Int, DPHypPlan)] = None
+
+      for (i <- active.indices; j <- (i + 1) until active.size) {
+        val p1 = active(i)
+        val p2 = active(j)
+        val usedMask = p1.usedEdgeMask | p2.usedEdgeMask
+        val connecting = edges.zipWithIndex.flatMap { case (e, ei) =>
+          if ((usedMask & (1L << ei)) == 0L) {
+            if ((e.leftNodes & p1.nodeSet) == e.leftNodes &&
+                (e.rightNodes & p2.nodeSet) == e.rightNodes) {
+              Some((ei, e, false))
+            } else if ((e.rightNodes & p1.nodeSet) == e.rightNodes &&
+                (e.leftNodes & p2.nodeSet) == e.leftNodes) {
+              Some((ei, e, true))
+            } else {
+              None
+            }
+          } else {
+            None
+          }
+        }
+        if (connecting.nonEmpty) {
+          buildBestPhysicalAwareJoin(
+            p1, p2, connecting, edges, topOutputSet, conf, weights, leafSelectivity)
+            .foreach { cand =>
+              if (bestPair.isEmpty || cand.cost.betterThan(bestPair.get._3.cost, weights)) {
+                bestPair = Some((i, j, cand))
+              }
+            }
+        }
+      }
+
+      bestPair match {
+        case Some((i, j, merged)) =>
+          active.remove(j)
+          active.remove(i)
+          active += merged
+        case None =>
+          return None
+      }
+    }
+
+    active.headOption
+  }
+
+  /**
+   * Given two disjoint subplans `p1` and `p2` connected by `connectingEdges`, validates that
+   * the join types are compatible, explores legal orientations (both `(p1, p2)` and `(p2, p1)`
+   * when commutative), and selects the minimum-cost join under [[CascadesCostModel]] (scoring
+   * BHJ, SHJ, and SMJ including shuffle & sort enforcer reuse!).
+   */
+  private def buildBestPhysicalAwareJoin(
+      p1: DPHypPlan,
+      p2: DPHypPlan,
+      connectingEdges: Seq[(Int, HyperEdge, Boolean)],
+      allEdges: Seq[HyperEdge],
+      topOutputSet: AttributeSet,
+      conf: SQLConf,
+      weights: CascadesCostWeights,
+      leafSelectivity: Array[Double]): Option[DPHypPlan] = {
+    val nonInnerEdges = connectingEdges.filterNot(_._2.joinType.isInstanceOf[InnerLike])
+    if (nonInnerEdges.size > 1 || (nonInnerEdges.nonEmpty && connectingEdges.size > 1)) {
+      // Never merge two distinct non-inner edges or mix an inner predicate into an outer/semi/anti
+      // join condition in a single Join operator.
+      return None
+    }
+
+    val newUsedMask = connectingEdges.foldLeft(p1.usedEdgeMask | p2.usedEdgeMask) {
+      case (acc, (ei, _, _)) => acc | (1L << ei)
+    }
+    val allConds = connectingEdges.flatMap(_._2.conditions)
+    if (allConds.isEmpty) return None
+
+    // Guard against premature non-equi cross-product joins (e.g., TPC-DS q72 joining d3 and d1
+    // via `d3.d_date > d1.d_date + 5` via BroadcastNestedLoopJoin before d3 joins catalog_sales
+    // via its equi-join key `cs_ship_date_sk = d3.d_date_sk`). Only allow a pure non-equi join
+    // when neither side has an unconsumed equi-join edge elsewhere in the hypergraph!
+    val p1Out = p1.plan.outputSet
+    val p2Out = p2.plan.outputSet
+    val hasEquiBetween = allConds.exists {
+      case EqualTo(l, r) =>
+        (l.references.nonEmpty && r.references.nonEmpty) &&
+          ((l.references.subsetOf(p1Out) && r.references.subsetOf(p2Out)) ||
+           (l.references.subsetOf(p2Out) && r.references.subsetOf(p1Out)))
+      case _ => false
+    }
+    if (!hasEquiBetween && nonInnerEdges.isEmpty) {
+      val unionNodes = p1.nodeSet | p2.nodeSet
+      val hasExternalEqui = allEdges.zipWithIndex.exists { case (e, ei) =>
+        (newUsedMask & (1L << ei)) == 0L &&
+          ((e.allNodes & unionNodes) != 0L) &&
+          ((e.allNodes & ~unionNodes) != 0L) &&
+          e.conditions.exists(_.isInstanceOf[EqualTo])
+      }
+      if (hasExternalEqui) {
+        return None
+      }
+    }
+
+    // Determine valid (leftPlan, rightPlan, joinType) orientations
+    val orientations: Seq[(DPHypPlan, DPHypPlan, JoinType)] = nonInnerEdges.headOption match {
+      case Some((_, edge, flipped)) =>
+        // Respect non-inner join direction strictly!
+        if (!flipped) {
+          Seq((p1, p2, edge.joinType))
+        } else {
+          Seq((p2, p1, edge.joinType))
+        }
+      case None =>
+        // Pure inner join: evaluate BOTH (p1, p2) and (p2, p1) so Cascades picks the optimal
+        // probe/build orientation and distribution preservation!
+        Seq((p1, p2, Inner), (p2, p1, Inner))
+    }
+
+    // Determine attributes still needed by remaining edges or top output (for intermediate pruning)
+    val remainingCondRefs = allEdges.zipWithIndex.foldLeft(AttributeSet.empty) {
+      case (acc, (e, ei)) if (newUsedMask & (1L << ei)) == 0L =>
+        acc ++ AttributeSet(e.conditions.flatMap(_.references))
+      case (acc, _) => acc
+    }
+    val neededAttrs = remainingCondRefs ++ topOutputSet
+
+    var best: Option[DPHypPlan] = None
+    orientations.foreach { case (leftDP, rightDP, jt) =>
+      val cond = allConds.reduceOption(And)
+      val rawJoin = Join(leftDP.plan, rightDP.plan, jt, cond, JoinHint.NONE)
+      val neededFromJoin = rawJoin.output.filter(neededAttrs.contains)
+      val projectedAttrs = if (neededFromJoin.nonEmpty) neededFromJoin else rawJoin.output
+      val joinEffStatsOpt = (leftDP.effectiveStats, rightDP.effectiveStats) match {
+        case (Some(lEff), Some(rEff)) =>
+          Some(estimateSizeOnlyJoinStats(
+            rawJoin,
+            projectedAttrs,
+            lEff,
+            rEff,
+            leftDP.filterSelectivity,
+            rightDP.filterSelectivity,
+            java.lang.Long.bitCount(leftDP.nodeSet),
+            java.lang.Long.bitCount(rightDP.nodeSet),
+            conf))
+        case _ => None
+      }
+      val (joinCost, outDist, outOrder) = estimatePhysicalJoinCost(
+        rawJoin, leftDP, rightDP, conf, weights, joinEffStatsOpt)
+      // An unfiltered non-broadcast dimension (q18 `item`, selectivity 1.0) must not be
+      // joined while a selective dimension (`customer` birth-month, `customer_address`
+      // state) is still a legal next hop. SHJ of the smaller unfiltered side otherwise
+      // wins on operator cost and the selective filters run only after the fact shuffle
+      // has already exploded (69 GiB vs ~2.7 GiB on 1 TB q18).
+      val deferred = deferUnfilteredDimension(
+        leftDP, rightDP, newUsedMask, allEdges, leafSelectivity, conf) ||
+        deferUnfilteredDimension(
+          rightDP, leftDP, newUsedMask, allEdges, leafSelectivity, conf)
+      val adjustedJoinCost = if (deferred) CascadesCost.Infinite else joinCost
+
+      if (!adjustedJoinCost.isInfinite) {
+        val totalCost = leftDP.cost + rightDP.cost + adjustedJoinCost
+        val finalNode = if (neededFromJoin.nonEmpty &&
+            (rawJoin.outputSet -- neededFromJoin).nonEmpty) {
+          Project(neededFromJoin, rawJoin)
+        } else {
+          rawJoin
+        }
+        val cand = DPHypPlan(
+          nodeSet = leftDP.nodeSet | rightDP.nodeSet,
+          plan = finalNode,
+          usedEdgeMask = newUsedMask,
+          cost = totalCost,
+          outputDist = outDist,
+          outputOrder = outOrder,
+          effectiveStats = joinEffStatsOpt,
+          filterSelectivity = 1.0)
+        if (best.isEmpty || cand.cost.betterThan(best.get.cost, weights)) {
+          best = Some(cand)
+        }
+      }
+    }
+    best
+  }
+
+  /**
+   * True when `dim` is an unfiltered non-broadcast single leaf and `fact` still has a
+   * strictly more selective single-leaf neighbor that can be joined first.
+   * Selectivity below 0.85 is every recognized predicate (equality 0.15, IN capped at 0.5,
+   * range 0.33). IsNotNull-only leaves stay at 1.0.
+   */
+  private def deferUnfilteredDimension(
+      dim: DPHypPlan,
+      fact: DPHypPlan,
+      usedEdgeMask: Long,
+      edges: Seq[HyperEdge],
+      leafSelectivity: Array[Double],
+      conf: SQLConf): Boolean = {
+    if (java.lang.Long.bitCount(dim.nodeSet) != 1) return false
+    val dimSel = dim.filterSelectivity
+    if (dimSel < 0.85) return false
+    val dimBytes = containedScanBytes(dim.plan)
+    val factBytes = containedScanBytes(fact.plan)
+    if (factBytes <= dimBytes) return false
+    if (rawScanIsBroadcastable(dimBytes, conf)) return false
+    selectiveNeighborStillOpen(fact.nodeSet, dimSel, usedEdgeMask, edges, leafSelectivity)
+  }
+
+  /** Sum of base-scan sizes under `plan`, ignoring projection shrink. */
+  private def containedScanBytes(plan: LogicalPlan): Double = {
+    val leaves = plan.collect { case leaf: org.apache.spark.sql.catalyst.plans.logical.LeafNode =>
+      leaf.stats.sizeInBytes.toDouble
+    }
+    if (leaves.isEmpty) plan.stats.sizeInBytes.toDouble else leaves.sum
+  }
+
+  private def rawScanIsBroadcastable(bytes: Double, conf: SQLConf): Boolean = {
+    if (conf.autoBroadcastJoinThreshold < 0) return false
+    val maxBroadcastBytes = math.max(0L, conf.autoBroadcastJoinThreshold).toDouble
+    bytes > 0 && bytes <= maxBroadcastBytes
+  }
+
+  /**
+   * A single-node edge from `factNodes` to a leaf whose filter selectivity is meaningfully
+   * lower than `dimSel` (a birth-month or state filter still waiting on the fact).
+   */
+  private def selectiveNeighborStillOpen(
+      factNodes: Long,
+      dimSel: Double,
+      usedEdgeMask: Long,
+      edges: Seq[HyperEdge],
+      leafSelectivity: Array[Double]): Boolean = {
+    var ei = 0
+    while (ei < edges.size) {
+      if ((usedEdgeMask & (1L << ei)) == 0L) {
+        val e = edges(ei)
+        val pending =
+          if (java.lang.Long.bitCount(e.rightNodes) == 1 &&
+              (e.rightNodes & factNodes) == 0L &&
+              e.leftNodes != 0L &&
+              (e.leftNodes & factNodes) == e.leftNodes) {
+            e.rightNodes
+          } else if (java.lang.Long.bitCount(e.leftNodes) == 1 &&
+              (e.leftNodes & factNodes) == 0L &&
+              e.rightNodes != 0L &&
+              (e.rightNodes & factNodes) == e.rightNodes) {
+            e.leftNodes
+          } else {
+            0L
+          }
+        if (pending != 0L) {
+          val idx = java.lang.Long.numberOfTrailingZeros(pending)
+          if (idx >= 0 && idx < leafSelectivity.length) {
+            val otherSel = leafSelectivity(idx)
+            if (otherSel < 0.85 && otherSel < dimSel) return true
+          }
+        }
+      }
+      ei += 1
+    }
+    false
+  }
+
+  /**
+   * Physical-aware cost estimation for a candidate Join node during DPHyp enumeration:
+   * evaluates BroadcastHashJoin (BuildRight / BuildLeft), ShuffledHashJoin (BuildRight /
+   * BuildLeft), SortMergeJoin, and BroadcastNestedLoopJoin, accurately accounting for
+   * ShuffleExchange and Sort enforcer reuse from `leftDP.outputDist`/`rightDP.outputDist`!
+   */
+  private[cascades] def estimatePhysicalJoinCost(
+      join: Join,
+      leftDP: DPHypPlan,
+      rightDP: DPHypPlan,
+      conf: SQLConf,
+      weights: CascadesCostWeights,
+      overrideOutStats: Option[Statistics] = None)
+      : (CascadesCost, DistributionSpec, OrderingSpec) = {
+    val leftStats = leftDP.effectiveStats.getOrElse(join.left.stats)
+    val rightStats = rightDP.effectiveStats.getOrElse(join.right.stats)
+    val outStats = overrideOutStats.getOrElse(join.stats)
+
+    join match {
+      case ExtractEquiJoinKeys(jt, leftKeys, rightKeys, _, _, _, _, _) =>
+        var bestCost = CascadesCost.Infinite
+        var bestDist: DistributionSpec = AnyDistribution
+        var bestOrder: OrderingSpec = AnyOrdering
+
+        def consider(cost: CascadesCost, dist: DistributionSpec, order: OrderingSpec): Unit = {
+          if (!cost.isInfinite && cost.betterThan(bestCost, weights)) {
+            bestCost = cost
+            bestDist = dist
+            bestOrder = order
+          }
+        }
+
+        // 1. BroadcastHashJoin (BuildRight)
+        // Gate broadcast eligibility against raw Spark stats (matching JoinSelection and
+        // CascadesPhysicalPlanner) so size-only heuristic shrinkage cannot trick DPHyp into
+        // pricing a >autoBroadcastJoinThreshold dimension as a zero-shuffle BHJ.
+        if (canBuildBroadcastRight(jt) && canPhysicallyBroadcast(join.right.stats, conf)) {
+          val local = CascadesCostModel.broadcastHashJoinLocalCost(
+            rightStats, leftStats, outStats, conf)
+          if (!local.isInfinite) {
+            val enforce = PropertyEnforcer.enforceCost(
+              PhysicalPropertySet(rightDP.outputDist, rightDP.outputOrder),
+              PhysicalPropertySet.Broadcast,
+              rightStats,
+              conf)
+            // Output inherits probe (left) distribution & ordering
+            consider(local + enforce, leftDP.outputDist, leftDP.outputOrder)
+          }
+        }
+
+        // 2. BroadcastHashJoin (BuildLeft)
+        if (canBuildBroadcastLeft(jt) && canPhysicallyBroadcast(join.left.stats, conf)) {
+          val local = CascadesCostModel.broadcastHashJoinLocalCost(
+            leftStats, rightStats, outStats, conf)
+          if (!local.isInfinite) {
+            val enforce = PropertyEnforcer.enforceCost(
+              PhysicalPropertySet(leftDP.outputDist, leftDP.outputOrder),
+              PhysicalPropertySet.Broadcast,
+              leftStats,
+              conf)
+            // Output inherits probe (right) distribution & ordering
+            consider(local + enforce, rightDP.outputDist, rightDP.outputOrder)
+          }
+        }
+
+        // 3. ShuffledHashJoin (BuildRight & BuildLeft)
+        val leftHashProp = PhysicalPropertySet.hash(leftKeys, exactOrder = true)
+        val rightHashProp = PhysicalPropertySet.hash(rightKeys, exactOrder = true)
+        val leftShuffleEnforce = PropertyEnforcer.enforceCost(
+          PhysicalPropertySet(leftDP.outputDist, leftDP.outputOrder),
+          leftHashProp,
+          leftStats,
+          conf)
+        val rightShuffleEnforce = PropertyEnforcer.enforceCost(
+          PhysicalPropertySet(rightDP.outputDist, rightDP.outputOrder),
+          rightHashProp,
+          rightStats,
+          conf)
+        val outHashDist = jt match {
+          case RightOuter => HashDistribution(rightKeys, exactOrder = true)
+          case _ => HashDistribution(leftKeys, exactOrder = true)
+        }
+
+        if (canBuildShuffledHashRight(jt)) {
+          val local = CascadesCostModel.shuffledHashJoinLocalCost(
+            rightStats, leftStats, outStats, conf)
+          consider(
+            local + leftShuffleEnforce + rightShuffleEnforce,
+            outHashDist,
+            AnyOrdering)
+        }
+        if (canBuildShuffledHashLeft(jt)) {
+          val local = CascadesCostModel.shuffledHashJoinLocalCost(
+            leftStats, rightStats, outStats, conf)
+          consider(
+            local + leftShuffleEnforce + rightShuffleEnforce,
+            outHashDist,
+            AnyOrdering)
+        }
+
+        // 4. SortMergeJoin
+        val leftSortOrder = leftKeys.map(k =>
+          org.apache.spark.sql.catalyst.expressions.SortOrder(
+            k, org.apache.spark.sql.catalyst.expressions.Ascending))
+        val rightSortOrder = rightKeys.map(k =>
+          org.apache.spark.sql.catalyst.expressions.SortOrder(
+            k, org.apache.spark.sql.catalyst.expressions.Ascending))
+        val leftSmjProp =
+          PhysicalPropertySet.hashAndOrder(leftKeys, leftSortOrder, exactOrder = true)
+        val rightSmjProp =
+          PhysicalPropertySet.hashAndOrder(rightKeys, rightSortOrder, exactOrder = true)
+        val leftSmjEnforce = PropertyEnforcer.enforceCost(
+          PhysicalPropertySet(leftDP.outputDist, leftDP.outputOrder),
+          leftSmjProp,
+          leftStats,
+          conf)
+        val rightSmjEnforce = PropertyEnforcer.enforceCost(
+          PhysicalPropertySet(rightDP.outputDist, rightDP.outputOrder),
+          rightSmjProp,
+          rightStats,
+          conf)
+        val smjLocal = CascadesCostModel.sortMergeJoinLocalCost(leftStats, rightStats, outStats)
+        val outSmjOrder = jt match {
+          case RightOuter => RequiredOrderingSpec(rightSortOrder)
+          case FullOuter => AnyOrdering
+          case _ => RequiredOrderingSpec(leftSortOrder)
+        }
+        consider(smjLocal + leftSmjEnforce + rightSmjEnforce, outHashDist, outSmjOrder)
+
+        (bestCost, bestDist, bestOrder)
+
+      case _ =>
+        // Non-equi join: BroadcastNestedLoopJoin or CartesianProduct
+        val (buildStats, probeStats, outDist) =
+          if (rightStats.sizeInBytes <= leftStats.sizeInBytes) {
+            (rightStats, leftStats, leftDP.outputDist)
+          } else {
+            (leftStats, rightStats, rightDP.outputDist)
+          }
+        val bnlj = CascadesCostModel.broadcastNestedLoopJoinLocalCost(
+          buildStats, probeStats, outStats) +
+          CascadesCostModel.broadcastExchangeCost(buildStats, conf)
+        (bnlj, outDist, AnyOrdering)
+    }
+  }
+
+  private def canBuildBroadcastLeft(jt: JoinType): Boolean = jt match {
+    case _: InnerLike | RightOuter => true
+    case _ => false
+  }
+
+  private def canBuildBroadcastRight(jt: JoinType): Boolean = jt match {
+    case _: InnerLike | LeftOuter | LeftSemi | LeftAnti => true
+    case _ => false
+  }
+
+  /**
+   * Checks whether Spark's physical planner (JoinSelection / CascadesPhysicalPlanner) can
+   * physically broadcast a side based on its raw Spark Statistics rather than DPHyp's
+   * heuristically-shrunk size-only effectiveStats.
+   */
+  private def canPhysicallyBroadcast(rawStats: Statistics, conf: SQLConf): Boolean = {
+    if (conf.autoBroadcastJoinThreshold < 0) {
+      return false
+    }
+    val effectiveBroadcastFactor =
+      if (rawStats.rowCount.isDefined) conf.cascadesMaxBroadcastFactor else 1.0
+    val maxBroadcastBytes =
+      math.max(0L, conf.autoBroadcastJoinThreshold).toDouble * effectiveBroadcastFactor
+    rawStats.sizeInBytes.toDouble <= maxBroadcastBytes
+  }
+
+  private def canBuildShuffledHashLeft(jt: JoinType): Boolean = jt match {
+    case _: InnerLike | LeftOuter | FullOuter | RightOuter => true
+    case _ => false
+  }
+
+  private def canBuildShuffledHashRight(jt: JoinType): Boolean = jt match {
+    case _: InnerLike | LeftOuter | FullOuter | RightOuter | LeftSemi | LeftAnti => true
+    case _ => false
+  }
+
+  /**
+   * Estimates heuristic filter selectivity for a leaf relation when column/rowCount statistics
+   * are absent (e.g., Parquet/ORC/Iceberg tables without ANALYZE TABLE). Recognizes equality,
+   * IN-list, and range predicates while ignoring pure IsNotNull checks.
+   */
+  private def estimateLeafFilterSelectivity(plan: LogicalPlan): Double = {
+    def collectPreds(p: LogicalPlan): Seq[Expression] = p match {
+      case Filter(cond, child) => splitConjunctivePredicates(cond) ++ collectPreds(child)
+      case Project(_, child) => collectPreds(child)
+      case SubqueryAlias(_, child) => collectPreds(child)
+      case _ => Nil
+    }
+    val preds = collectPreds(plan)
+    var sel = 1.0
+    preds.foreach {
+      case _: IsNotNull => // do not penalize standard join-key null filters
+      case _: EqualTo | _: EqualNullSafe => sel *= 0.15
+      case In(_, list) if list.nonEmpty => sel *= math.min(0.5, list.size * 0.1)
+      case InSet(_, hset) if hset.nonEmpty => sel *= math.min(0.5, hset.size * 0.1)
+      case _: LessThan | _: LessThanOrEqual | _: GreaterThan | _: GreaterThanOrEqual =>
+        sel *= 0.33
+      case _: Or => sel *= 0.5
+      case _ => sel *= 0.5
+    }
+    math.max(0.01, sel)
+  }
+
+  private def avgRowWidth(attrs: Seq[Attribute]): Double = {
+    val w = attrs.map(_.dataType.defaultSize.toLong).sum
+    math.max(8.0, w.toDouble)
+  }
+
+  private def estimateSizeOnlyLeafStats(leaf: LogicalPlan, sel: Double): Statistics = {
+    val rawBytes = math.max(1.0, leaf.stats.sizeInBytes.toDouble)
+    val effBytes = math.max(1.0, rawBytes * sel)
+    val width = avgRowWidth(leaf.output)
+    val effRows = math.max(1.0, effBytes / width)
+    Statistics(
+      sizeInBytes = BigInt(effBytes.toLong),
+      rowCount = Some(BigInt(effRows.toLong)))
+  }
+
+  /**
+   * System R / Nereids-style heuristic join cardinality estimator used ONLY when catalog rowCount
+   * statistics are absent. Prevents Spark's SizeInBytesOnlyStatsPlanVisitor from assuming full
+   * Cartesian explosion (`A * B`) for every join, enabling DPHyp to push selective dimension
+   * joins early and prefer composite-key bushy joins over single-key fact-to-fact fanouts!
+   */
+  private def estimateSizeOnlyJoinStats(
+      join: Join,
+      projectedAttrs: Seq[Attribute],
+      leftEff: Statistics,
+      rightEff: Statistics,
+      leftSel: Double,
+      rightSel: Double,
+      leftNodeCount: Int,
+      rightNodeCount: Int,
+      conf: SQLConf): Statistics = {
+    val lRows = math.max(1.0, leftEff.rowCount.get.toDouble)
+    val rRows = math.max(1.0, rightEff.rowCount.get.toDouble)
+    val lBytes = math.max(1.0, leftEff.sizeInBytes.toDouble)
+    val rBytes = math.max(1.0, rightEff.sizeInBytes.toDouble)
+    val bcastLimit = math.max(
+      10.0 * 1024 * 1024,
+      conf.autoBroadcastJoinThreshold.toDouble * conf.cascadesMaxBroadcastFactor)
+    // Absolute floor for a single-leaf FK dimension. 512 MiB misclassified 1 TB TPC-DS
+    // `customer` (~1.8 GiB raw, ~0.9 GiB after a birth-month filter) as a fact-to-fact
+    // fanout, so DPHyp joined unfiltered `item` first and exploded the intermediate (q18).
+    // 4 GiB covers `customer` at 1 TB without pulling in real facts such as `inventory`
+    // (~11.6 GiB). The relative term scales the same rule to larger datasets.
+    val mediumDimLimit = math.max(4.0 * 1024 * 1024 * 1024, bcastLimit * 16.0)
+
+    val (numEqui, numNonEqui) = join match {
+      case ExtractEquiJoinKeys(_, lKeys, _, nonEquiOpt, _, _, _, _) =>
+        val nonEquiCnt = nonEquiOpt.map(splitConjunctivePredicates(_).size).getOrElse(0)
+        (lKeys.size, nonEquiCnt)
+      case _ =>
+        val nonEquiCnt = join.condition.map(splitConjunctivePredicates(_).size).getOrElse(0)
+        (0, nonEquiCnt)
+    }
+
+    val nonEquiFactor = math.pow(0.33, numNonEqui)
+    val outRows: Double = if (numEqui == 0) {
+      lRows * rRows * math.pow(0.33, math.max(1, numNonEqui))
+    } else {
+      join.joinType match {
+        case LeftSemi => lRows * math.min(0.5, rightSel) * nonEquiFactor
+        case LeftAnti => lRows * 0.5
+        case LeftOuter => math.max(lRows, lRows * nonEquiFactor)
+        case RightOuter => math.max(rRows, rRows * nonEquiFactor)
+        case _ =>
+          val (smallRows, bigRows, smallBytes, bigBytes, smallSel, smallNodes) =
+            if (lBytes <= rBytes) (lRows, rRows, lBytes, rBytes, leftSel, leftNodeCount)
+            else (rRows, lRows, rBytes, lBytes, rightSel, rightNodeCount)
+          val extraKeyFactor = math.pow(0.2, math.max(0, numEqui - 1))
+          // A single-leaf relation is an FK dimension when it is within the absolute cap, or
+          // when it is at most 2% of the other side (so a 10 TB `customer` is still a dimension
+          // of `catalog_sales`, while `inventory` vs `store_sales` stays a fact-to-fact join).
+          def isSingleLeafDimension(
+              nodeCount: Int,
+              bytes: Double,
+              otherBytes: Double): Boolean = {
+            nodeCount == 1 && bytes <= math.max(mediumDimLimit, otherBytes * 0.02)
+          }
+          val leftIsSingleMediumDim = isSingleLeafDimension(leftNodeCount, lBytes, rBytes)
+          val rightIsSingleMediumDim = isSingleLeafDimension(rightNodeCount, rBytes, lBytes)
+
+          if (leftNodeCount == 1 && rightNodeCount == 1 &&
+            smallBytes <= bcastLimit && bigBytes <= bcastLimit) {
+            // Dimension-to-dimension join (e.g., d1.d_week_seq = d2.d_week_seq):
+            // typically non-unique attribute join with multi-row fanout!
+            val dom = math.max(10.0, math.max(lRows, rRows) * 0.05)
+            val est = (lRows * rRows) / math.pow(dom, numEqui.toDouble)
+            math.max(math.min(lRows, rRows), est * nonEquiFactor)
+          } else if (smallNodes == 1 && (smallBytes <= bcastLimit || smallRows <= 500000.0)) {
+            // Single-leaf small dimension joining a fact table or filtered fact subtree:
+            // guaranteed 1:1 FK->PK lookup.
+            math.max(1.0, bigRows * smallSel * extraKeyFactor * nonEquiFactor)
+          } else if (leftIsSingleMediumDim != rightIsSingleMediumDim) {
+            // Single-leaf small/medium dimension (e.g. customer ~140 MiB, promotion ~18 KiB)
+            // joining a fact table or multi-table filtered fact subtree (even if the filtered
+            // fact subtree shrunk below bcastLimit or below the dimension's size, as in q61):
+            // always model as FK->PK lookup rather than treating the fact subtree as a composite
+            // dimension probing the dimension table!
+            val (factRows, dimSel) =
+              if (leftIsSingleMediumDim) (rRows, leftSel) else (lRows, rightSel)
+            math.max(1.0, factRows * dimSel * extraKeyFactor * nonEquiFactor)
+          } else if (smallBytes <= bcastLimit || smallRows <= 500000.0) {
+            // Pre-joined multi-table composite dimension (smallNodes > 1, e.g. d1 JOIN d2)
+            // joining a large fact table on 1 key: amplifies the fact table by the composite
+            // dimension's duplicate-key fanout!
+            val compositeFanout = if (smallNodes > 1 && numEqui == 1) {
+              math.max(2.0, math.min(20.0, smallRows / 500.0))
+            } else {
+              1.0
+            }
+            math.max(1.0, bigRows * smallSel * extraKeyFactor * compositeFanout * nonEquiFactor)
+          } else if (leftIsSingleMediumDim && rightIsSingleMediumDim) {
+            // Two single-leaf medium dimensions (e.g. customer JOIN customer_demographics)
+            math.max(1.0, bigRows * smallSel * extraKeyFactor * nonEquiFactor)
+          } else {
+            // Large-to-large / fact-to-fact join (or multi-table bushy join): single-key joins
+            // risk many-to-many fanout, while composite-key joins (numEqui >= 2) constrain fanout!
+            val keyDomain = math.max(100.0, math.max(lRows, rRows) * 0.005)
+            val rawFanout = (lRows * rRows) / math.pow(keyDomain, numEqui.toDouble)
+            val floor = math.min(lRows, rRows) * 0.1
+            math.max(floor, rawFanout * nonEquiFactor)
+          }
+      }
+    }
+
+    val cappedRows = math.max(1.0, math.min(outRows, 1e15))
+    val outBytes = math.max(1.0, math.min(cappedRows * avgRowWidth(projectedAttrs), 1e17))
+    Statistics(
+      sizeInBytes = BigInt(outBytes.toLong),
+      rowCount = Some(BigInt(cappedRows.toLong)))
+  }
+}

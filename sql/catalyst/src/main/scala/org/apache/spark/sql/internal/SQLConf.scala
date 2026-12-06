@@ -3661,6 +3661,106 @@ object SQLConf {
     .doubleConf
     .createWithDefault(0.9)
 
+  val CASCADES_OPTIMIZER_ENABLED =
+    buildConf("spark.sql.cbo.cascades.enabled")
+      .doc("When true, enables the Cascades-based Cost-Based Optimizer (inspired by Apache " +
+        "Doris Nereids and StarRocks CBO) featuring Memo-based equivalence exploration, " +
+        "DPHyp hypergraph join enumeration (supporting bushy trees and outer/semi/anti joins), " +
+        "cost-based eager aggregation pushdown, physical property enforcement, and a " +
+        "multi-dimensional (CPU, memory, network, I/O) cost model.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CASCADES_JOIN_REORDER_EXHAUSTIVE_THRESHOLD =
+    buildConf("spark.sql.cbo.cascades.joinReorder.exhaustiveThreshold")
+      .doc("Maximum number of tables in a join graph for exhaustive Cascades Memo exploration " +
+        "(commutativity + associativity + physical join strategies). Graphs larger than this " +
+        "use DPHyp hypergraph enumeration.")
+      .version("4.1.0")
+      .intConf
+      .checkValue(v => v >= 2, "The threshold must be at least 2.")
+      .createWithDefault(6)
+
+  val CASCADES_JOIN_REORDER_DPHYP_THRESHOLD =
+    buildConf("spark.sql.cbo.cascades.joinReorder.dphypThreshold")
+      .doc("Maximum number of tables in a join graph for DPHyp (Dynamic Programming over " +
+        "Hypergraphs) enumeration before falling back to physical-cost greedy join ordering.")
+      .version("4.1.0")
+      .intConf
+      .checkValue(v => v >= 2 && v <= 62, "The threshold must be between 2 and 62.")
+      .createWithDefault(20)
+
+  val CASCADES_EAGER_AGGREGATE_ENABLED =
+    buildConf("spark.sql.cbo.cascades.eagerAggregate.enabled")
+      .doc("When true and Cascades CBO is enabled, explores cost-based eager/partial " +
+        "aggregation pushdown below inner joins when it reduces total estimated execution cost.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(true)
+
+  val CASCADES_TIMEOUT_MS =
+    buildConf("spark.sql.cbo.cascades.timeoutMs")
+      .doc("Maximum time budget in milliseconds for Cascades Memo search before falling back " +
+        "to the best plan found so far (or standard planning).")
+      .version("4.1.0")
+      .longConf
+      .checkValue(v => v > 0L, "The timeout must be positive.")
+      .createWithDefault(5000L)
+
+  val CASCADES_MAX_GROUPS =
+    buildConf("spark.sql.cbo.cascades.maxGroups")
+      .doc("Maximum number of equivalence groups allowed in the Cascades Memo.")
+      .version("4.1.0")
+      .intConf
+      .checkValue(v => v > 0, "The maximum number of groups must be positive.")
+      .createWithDefault(10000)
+
+  val CASCADES_COST_CPU_WEIGHT =
+    buildConf("spark.sql.cbo.cascades.cost.cpuWeight")
+      .internal()
+      .doc("Weight of CPU cost in the Cascades multi-dimensional cost model.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 0.0, "Weight must be non-negative.")
+      .createWithDefault(0.5)
+
+  val CASCADES_COST_MEMORY_WEIGHT =
+    buildConf("spark.sql.cbo.cascades.cost.memoryWeight")
+      .internal()
+      .doc("Weight of Memory cost in the Cascades multi-dimensional cost model.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 0.0, "Weight must be non-negative.")
+      .createWithDefault(2.0)
+
+  val CASCADES_COST_NETWORK_WEIGHT =
+    buildConf("spark.sql.cbo.cascades.cost.networkWeight")
+      .internal()
+      .doc("Weight of Network (shuffle/broadcast) cost in the Cascades cost model.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 0.0, "Weight must be non-negative.")
+      .createWithDefault(1.5)
+
+  val CASCADES_COST_IO_WEIGHT =
+    buildConf("spark.sql.cbo.cascades.cost.ioWeight")
+      .internal()
+      .doc("Weight of Disk/Scan I/O cost in the Cascades cost model.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 0.0, "Weight must be non-negative.")
+      .createWithDefault(1.0)
+
+  val CASCADES_MAX_BROADCAST_FACTOR =
+    buildConf("spark.sql.cbo.cascades.maxBroadcastFactor")
+      .doc("Multiplier applied to spark.sql.autoBroadcastJoinThreshold as the safety upper " +
+        "bound for cost-based BroadcastHashJoin selection in Cascades physical planning.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 1.0, "The factor must be at least 1.0.")
+      .createWithDefault(2.0)
+
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
   }
@@ -7387,6 +7487,31 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
   def joinReorderCardWeight: Double = getConf(SQLConf.JOIN_REORDER_CARD_WEIGHT)
 
   def joinReorderDPStarFilter: Boolean = getConf(SQLConf.JOIN_REORDER_DP_STAR_FILTER)
+
+  def cascadesOptimizerEnabled: Boolean = getConf(SQLConf.CASCADES_OPTIMIZER_ENABLED)
+
+  def cascadesJoinReorderExhaustiveThreshold: Int =
+    getConf(SQLConf.CASCADES_JOIN_REORDER_EXHAUSTIVE_THRESHOLD)
+
+  def cascadesJoinReorderDPHypThreshold: Int =
+    getConf(SQLConf.CASCADES_JOIN_REORDER_DPHYP_THRESHOLD)
+
+  def cascadesEagerAggregateEnabled: Boolean =
+    getConf(SQLConf.CASCADES_EAGER_AGGREGATE_ENABLED)
+
+  def cascadesTimeoutMs: Long = getConf(SQLConf.CASCADES_TIMEOUT_MS)
+
+  def cascadesMaxGroups: Int = getConf(SQLConf.CASCADES_MAX_GROUPS)
+
+  def cascadesCostCpuWeight: Double = getConf(SQLConf.CASCADES_COST_CPU_WEIGHT)
+
+  def cascadesCostMemoryWeight: Double = getConf(SQLConf.CASCADES_COST_MEMORY_WEIGHT)
+
+  def cascadesCostNetworkWeight: Double = getConf(SQLConf.CASCADES_COST_NETWORK_WEIGHT)
+
+  def cascadesCostIoWeight: Double = getConf(SQLConf.CASCADES_COST_IO_WEIGHT)
+
+  def cascadesMaxBroadcastFactor: Double = getConf(SQLConf.CASCADES_MAX_BROADCAST_FACTOR)
 
   def windowExecBufferInMemoryThreshold: Int = getConf(WINDOW_EXEC_BUFFER_IN_MEMORY_THRESHOLD)
 

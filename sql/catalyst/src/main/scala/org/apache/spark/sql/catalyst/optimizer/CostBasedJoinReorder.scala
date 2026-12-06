@@ -36,7 +36,7 @@ import org.apache.spark.sql.internal.SQLConf
 object CostBasedJoinReorder extends Rule[LogicalPlan] with PredicateHelper {
 
   def apply(plan: LogicalPlan): LogicalPlan = {
-    if (!conf.cboEnabled || !conf.joinReorderEnabled) {
+    if (!conf.cboEnabled || !conf.joinReorderEnabled || conf.cascadesOptimizerEnabled) {
       plan
     } else {
       val result = plan.transformDownWithPruning(_.containsPattern(INNER_LIKE_JOIN), ruleId) {

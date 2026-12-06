@@ -651,9 +651,13 @@ object QueryExecution {
   def createSparkPlan(
       planner: SparkPlanner,
       plan: LogicalPlan): SparkPlan = {
-    // TODO: We use next(), i.e. take the first plan returned by the planner, here for now,
-    //       but we will implement to choose the best plan.
-    planner.plan(ReturnAnswer(plan)).next()
+    // When Cascades CBO is enabled, use the Cascades Physical Planner (Memo + Cost Model +
+    // Property Enforcement) instead of taking the first heuristic plan returned by SparkPlanner.
+    if (planner.conf.cascadesOptimizerEnabled && !plan.isStreaming) {
+      cascades.CascadesPhysicalPlanner.plan(planner, plan)
+    } else {
+      planner.plan(ReturnAnswer(plan)).next()
+    }
   }
 
   /**

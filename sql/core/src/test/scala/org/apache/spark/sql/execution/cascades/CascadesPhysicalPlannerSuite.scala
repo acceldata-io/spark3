@@ -320,4 +320,36 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
       }
     }
   }
+
+  test("Cascades broadcasts a dimension above the 10MB cap when the other side is a fact") {
+    withTable("fact_side", "dim_side") {
+      (1 to 4000).map(i => (i % 50, s"payload-$i-" + ("x" * 40)))
+        .toDF("k", "payload")
+        .write.saveAsTable("fact_side")
+      (0 until 50).map(i => (i, s"dim_$i"))
+        .toDF("k", "label")
+        .write.saveAsTable("dim_side")
+
+      val query = "SELECT f.k, d.label FROM fact_side f JOIN dim_side d ON f.k = d.k"
+      val legacyPlan = withSQLConf(
+        SQLConf.CBO_ENABLED.key -> "true",
+        SQLConf.CASCADES_OPTIMIZER_ENABLED.key -> "false",
+        SQLConf.ADAPTIVE_EXECUTION_ENABLED.key -> "false",
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1") {
+        sql(query).queryExecution.executedPlan
+      }
+      assert(legacyPlan.collect { case _: SortMergeJoinExec => 1 }.nonEmpty,
+        s"Expected legacy planner to keep SortMergeJoinExec under a 1-byte threshold:\n$legacyPlan")
+
+      withCascadesSQLConf(
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1",
+        SQLConf.CASCADES_DIM_BROADCAST_THRESHOLD.key -> (64L * 1024 * 1024).toString,
+        SQLConf.CASCADES_DIM_BROADCAST_MIN_FACT_RATIO.key -> "4") {
+        val cascadesPlan = sql(query).queryExecution.executedPlan
+        assert(cascadesPlan.collect { case _: BroadcastHashJoinExec => 1 }.nonEmpty,
+          s"Expected BroadcastHashJoinExec of the dimension into the fact:\n$cascadesPlan")
+        checkSameResultAsBaseline(query, SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1")
+      }
+    }
+  }
 }

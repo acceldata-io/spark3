@@ -41,6 +41,7 @@ import org.apache.spark.sql.catalyst.util.sideBySide
 import org.apache.spark.sql.classic.SparkSession
 import org.apache.spark.sql.errors.QueryExecutionErrors
 import org.apache.spark.sql.execution._
+import org.apache.spark.sql.execution.cascades.{CascadesPhysicalPlanner, CascadesRelationStats}
 import org.apache.spark.sql.execution.adaptive.AdaptiveSparkPlanExec._
 import org.apache.spark.sql.execution.bucketing.{CoalesceBucketsInJoin, DisableUnnecessaryBucketedScan}
 import org.apache.spark.sql.execution.columnar.InMemoryTableScanLike
@@ -793,8 +794,16 @@ case class AdaptiveSparkPlanExec(
   private def reOptimize(logicalPlan: LogicalPlan): Option[(SparkPlan, LogicalPlan)] = {
     try {
       logicalPlan.invalidateStatsCache()
+      CascadesRelationStats.attach(logicalPlan)
       val optimized = optimizer.execute(logicalPlan)
-      val sparkPlan = context.session.sessionState.planner.plan(ReturnAnswer(optimized)).next()
+      // JoinSelection only broadcasts under autoBroadcastJoinThreshold. Replanning through
+      // Cascades keeps a fact/dimension broadcast and the Cascades join strategy when the
+      // measured stage size still supports it.
+      val sparkPlan = if (conf.cascadesOptimizerEnabled && !optimized.isStreaming) {
+        CascadesPhysicalPlanner.plan(context.session.sessionState.planner, optimized)
+      } else {
+        context.session.sessionState.planner.plan(ReturnAnswer(optimized)).next()
+      }
       val newPlan = applyPhysicalRules(
         applyQueryPostPlannerStrategyRules(sparkPlan),
         preprocessingRules ++ queryStagePreparationRules,

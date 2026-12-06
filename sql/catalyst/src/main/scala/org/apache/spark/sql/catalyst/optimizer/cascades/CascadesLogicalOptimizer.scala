@@ -650,27 +650,30 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
     }
 
     val result = DPHypJoinReorder.buildHyperGraph(preparedPlan) match {
-      case Some((leaves, edges)) if leaves.forall(_.stats.rowCount.isDefined) =>
+      case Some((leaves, edges)) if DPHypJoinReorder.hasExactJoinStats(leaves, edges) =>
         val isPureInner = edges.forall(_.joinType.isInstanceOf[InnerLike])
         val reorderedOpt =
           if (isPureInner && leaves.size <= conf.cascadesJoinReorderExhaustiveThreshold) {
             // Tier 1: Full Cascades Memo + TaskScheduler + Physical Property Enforcement
             CascadesMemoJoinReorder
               .optimize(leaves, edges.flatMap(_.conditions), preparedPlan, expectedOutput, conf)
-              .orElse(DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf))
+              .orElse(DPHypJoinReorder.reorder(
+                leaves, edges, expectedOutput, conf, preparedPlan))
           } else {
             // Tier 2 & 3: DPHyp hypergraph DP (with non-inner conflict rules) or Greedy fallback
-            DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf)
+            DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf, preparedPlan)
           }
         reorderedOpt.getOrElse(plan)
 
       case Some((leaves, edges))
           if leaves.forall(l =>
             l.stats.sizeInBytes > 0 && l.stats.sizeInBytes < conf.defaultSizeInBytes) =>
-        // Size-only stats mode (e.g., Parquet/ORC/Iceberg tables without ANALYZE TABLE):
-        // Spark's legacy CBO skips join reordering entirely here, whereas DPHyp uses file sizes
-        // plus heuristic filter/key selectivity to eliminate catastrophic fact-to-fact fanouts!
-        DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf).getOrElse(plan)
+        // File size, or row count without distinct counts. Spark's legacy CBO skips
+        // reordering here. DPHyp still removes catastrophic fact-to-fact fanouts, but
+        // keeps the written join order unless the estimated saving clears the margin.
+        // Row count alone must not take the exact path: without NDV the join is a cartesian.
+        DPHypJoinReorder.reorder(
+          leaves, edges, expectedOutput, conf, preparedPlan).getOrElse(plan)
 
       case _ =>
         plan

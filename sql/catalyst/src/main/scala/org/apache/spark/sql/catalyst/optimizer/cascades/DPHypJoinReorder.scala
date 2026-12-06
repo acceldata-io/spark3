@@ -24,6 +24,7 @@ import org.apache.spark.internal.Logging
 import org.apache.spark.sql.catalyst.expressions.{
   And,
   Attribute,
+  AttributeMap,
   AttributeSet,
   EqualNullSafe,
   EqualTo,
@@ -241,14 +242,50 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
   }
 
   /**
+   * True when every leaf has a row count and every equi-join key has a distinct count.
+   * Row count alone is not enough: Spark's join estimator then multiplies the two sides.
+   */
+  private[cascades] def hasExactJoinStats(
+      leaves: Seq[LogicalPlan],
+      edges: Seq[HyperEdge]): Boolean = {
+    if (!leaves.forall(_.stats.rowCount.exists(_ > 0))) {
+      return false
+    }
+    edges.forall { edge =>
+      edge.conditions.forall {
+        case EqualTo(left: Attribute, right: Attribute) =>
+          distinctCount(left, leaves).isDefined && distinctCount(right, leaves).isDefined
+        case EqualNullSafe(left: Attribute, right: Attribute) =>
+          distinctCount(left, leaves).isDefined && distinctCount(right, leaves).isDefined
+        case _: EqualTo | _: EqualNullSafe =>
+          false
+        case _ =>
+          true
+      }
+    }
+  }
+
+  private def distinctCount(attr: Attribute, leaves: Seq[LogicalPlan]): Option[BigInt] = {
+    leaves.iterator.flatMap { leaf =>
+      leaf.stats.attributeStats.iterator.collect {
+        case (a, stat) if a.semanticEquals(attr) => stat.distinctCount
+      }.flatten
+    }.nextOption()
+  }
+
+  /**
    * Runs DPHyp (or Greedy fallback if `leaves.size > dphypThreshold`) and returns the
    * lowest-cost LogicalPlan preserving `expectedOutput`.
+   * `writtenPlan` is the join tree from the query. When stats are size-only or lack
+   * distinct counts, that tree is kept unless the new order is cheaper by
+   * [[SQLConf.cascadesSizeOnlyReorderMargin]].
    */
   def reorder(
       leaves: Seq[LogicalPlan],
       edges: Seq[HyperEdge],
       expectedOutput: Seq[Attribute],
-      conf: SQLConf): Option[LogicalPlan] = {
+      conf: SQLConf,
+      writtenPlan: LogicalPlan): Option[LogicalPlan] = {
     val n = leaves.size
     if (n <= 2 || n > 62 || edges.isEmpty) {
       return None
@@ -264,7 +301,11 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
       runGreedyFallback(leaves, edges, expectedOutput, conf, weights)
     }
 
-    bestPlanOpt.map { dpPlan =>
+    val accepted = bestPlanOpt.filter { cand =>
+      acceptReorder(leaves, edges, writtenPlan, cand, conf, weights)
+    }
+
+    accepted.map { dpPlan =>
       val finalPlan = dpPlan.plan
       if (sameOutput(finalPlan, expectedOutput)) {
         finalPlan
@@ -299,8 +340,10 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
     val topOutputSet = AttributeSet(expectedOutput)
     var timedOut = false
 
-    // Initialize single-relation plans with scan cost (and heuristic stats when rowCount is absent)
-    val useSizeOnlyStats = !leaves.forall(_.stats.rowCount.isDefined)
+    // Heuristic stats when any leaf lacks a row count, or equi-join keys lack distinct counts.
+    // Row count alone must not disable the heuristics: Spark would then estimate the join
+    // as a cartesian product.
+    val useSizeOnlyStats = !hasExactJoinStats(leaves, edges)
     val leafSelectivity = Array.fill(n)(1.0)
     var i = 0
     while (i < n) {
@@ -489,7 +532,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
       conf: SQLConf,
       weights: CascadesCostWeights): Option[DPHypPlan] = {
     val topOutputSet = AttributeSet(expectedOutput)
-    val useSizeOnlyStats = !leaves.forall(_.stats.rowCount.isDefined)
+    val useSizeOnlyStats = !hasExactJoinStats(leaves, edges)
     val leafSelectivity = Array.fill(leaves.size)(1.0)
     val active = ArrayBuffer.tabulate(leaves.size) { i =>
       val mask = 1L << i
@@ -954,6 +997,180 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
   }
 
   /**
+   * Keep `writtenPlan` when its cost is competitive. A written order that the unfiltered
+   * dimension rule rejects (infinite cost) is still replaced.
+   */
+  private def acceptReorder(
+      leaves: Seq[LogicalPlan],
+      edges: Seq[HyperEdge],
+      writtenPlan: LogicalPlan,
+      candidate: DPHypPlan,
+      conf: SQLConf,
+      weights: CascadesCostWeights): Boolean = {
+    if (hasExactJoinStats(leaves, edges) || candidate.cost.isInfinite) {
+      return !candidate.cost.isInfinite
+    }
+    val margin = conf.cascadesSizeOnlyReorderMargin
+    if (margin <= 1.0) {
+      return true
+    }
+    scoreWrittenOrder(writtenPlan, leaves, edges, conf, weights) match {
+      case Some(writtenCost) if writtenCost.isInfinite =>
+        true
+      case Some(writtenCost) =>
+        // Scan I/O is identical for both trees and dominates a 100 GB fact. Compare the
+        // join and shuffle cost above that scan, which is where a bad order shows up.
+        val scanCost = leaves.map { leaf =>
+          CascadesCostModel.scanCost(
+            estimateSizeOnlyLeafStats(leaf, estimateLeafFilterSelectivity(leaf)))
+        }.foldLeft(CascadesCost.Zero)(_ + _)
+        val candidateJoin = costAboveScan(candidate.cost, scanCost)
+        val writtenJoin = costAboveScan(writtenCost, scanCost)
+        val writtenTotal = writtenJoin.totalCost(weights)
+        val candidateTotal = candidateJoin.totalCost(weights)
+        val cheaper = writtenTotal > 0 && candidateTotal * margin < writtenTotal
+        // Pulling a trailing broadcast dimension (q48 date_dim) below a non-broadcast
+        // join is a structural win. The scan-adjusted cost gap can be small because the
+        // dimension itself is tiny, so the margin does not apply to that move.
+        val pullsBroadcastEarlier = writtenTotal > 0 &&
+          candidateTotal < writtenTotal &&
+          outermostIsBroadcastLeaf(writtenPlan, conf)
+        if (!cheaper && !pullsBroadcastEarlier) {
+          logDebug("Cascades kept the written join order; the estimated saving was inside " +
+            s"the size-only margin ($margin).")
+        }
+        cheaper || pullsBroadcastEarlier
+      case None =>
+        true
+    }
+  }
+
+  /** True when the written tree joins a raw-broadcastable leaf last. */
+  private def outermostIsBroadcastLeaf(plan: LogicalPlan, conf: SQLConf): Boolean = {
+    plan match {
+      case Project(_, child) => outermostIsBroadcastLeaf(child, conf)
+      case SubqueryAlias(_, child) => outermostIsBroadcastLeaf(child, conf)
+      case Join(left, right, _, _, _) =>
+        broadcastLeaf(left, conf) || broadcastLeaf(right, conf)
+      case _ => false
+    }
+  }
+
+  private def broadcastLeaf(plan: LogicalPlan, conf: SQLConf): Boolean = {
+    !plan.exists(_.isInstanceOf[Join]) &&
+      rawScanIsBroadcastable(containedScanBytes(plan), conf)
+  }
+
+  private def costAboveScan(total: CascadesCost, scan: CascadesCost): CascadesCost = {
+    if (total.isInfinite) {
+      CascadesCost.Infinite
+    } else {
+      CascadesCost(
+        cpu = math.max(0.0, total.cpu - scan.cpu),
+        memory = math.max(0.0, total.memory - scan.memory),
+        network = math.max(0.0, total.network - scan.network),
+        io = math.max(0.0, total.io - scan.io))
+    }
+  }
+
+  /** Cost of the query's own join tree under the same physical model and deferral rule. */
+  private def scoreWrittenOrder(
+      plan: LogicalPlan,
+      leaves: Seq[LogicalPlan],
+      edges: Seq[HyperEdge],
+      conf: SQLConf,
+      weights: CascadesCostWeights): Option[CascadesCost] = {
+    val leafSel = leaves.map(estimateLeafFilterSelectivity).toArray
+    val leafPlans = leaves.zipWithIndex.map { case (leaf, i) =>
+      val eff = estimateSizeOnlyLeafStats(leaf, leafSel(i))
+      DPHypPlan(
+        nodeSet = 1L << i,
+        plan = leaf,
+        usedEdgeMask = 0L,
+        cost = CascadesCostModel.scanCost(eff),
+        outputDist = AnyDistribution,
+        outputOrder = AnyOrdering,
+        effectiveStats = Some(eff),
+        filterSelectivity = leafSel(i))
+    }.toArray
+
+    def consumedEdges(nodeSet: Long): Long = {
+      var mask = 0L
+      var i = 0
+      while (i < edges.size) {
+        val edge = edges(i)
+        if (edge.allNodes != 0L && (edge.allNodes & nodeSet) == edge.allNodes) {
+          mask |= (1L << i)
+        }
+        i += 1
+      }
+      mask
+    }
+
+    def walk(node: LogicalPlan): Option[DPHypPlan] = {
+      val idx = leaves.indexWhere(_ eq node)
+      if (idx >= 0) {
+        Some(leafPlans(idx))
+      } else {
+        node match {
+          case Project(list, child) if list.forall(_.isInstanceOf[Attribute]) =>
+            walk(child)
+          case SubqueryAlias(_, child) =>
+            walk(child)
+          case Join(left, right, jt, Some(cond), JoinHint.NONE) =>
+            for {
+              leftDp <- walk(left)
+              rightDp <- walk(right)
+            } yield {
+              val raw = Join(leftDp.plan, rightDp.plan, jt, Some(cond), JoinHint.NONE)
+              val eff = (leftDp.effectiveStats, rightDp.effectiveStats) match {
+                case (Some(leftStats), Some(rightStats)) =>
+                  Some(estimateSizeOnlyJoinStats(
+                    raw,
+                    raw.output,
+                    leftStats,
+                    rightStats,
+                    leftDp.filterSelectivity,
+                    rightDp.filterSelectivity,
+                    java.lang.Long.bitCount(leftDp.nodeSet),
+                    java.lang.Long.bitCount(rightDp.nodeSet),
+                    conf))
+                case _ => None
+              }
+              val (joinCost, dist, order) =
+                estimatePhysicalJoinCost(raw, leftDp, rightDp, conf, weights, eff)
+              val nodeSet = leftDp.nodeSet | rightDp.nodeSet
+              val deferred = deferUnfilteredDimension(
+                leftDp, rightDp, consumedEdges(nodeSet), edges, leafSel, conf) ||
+                deferUnfilteredDimension(
+                  rightDp, leftDp, consumedEdges(nodeSet), edges, leafSel, conf)
+              val cost = if (deferred || joinCost.isInfinite) {
+                CascadesCost.Infinite
+              } else {
+                leftDp.cost + rightDp.cost + joinCost
+              }
+              DPHypPlan(
+                nodeSet,
+                raw,
+                consumedEdges(nodeSet),
+                cost,
+                dist,
+                order,
+                eff,
+                filterSelectivity = 1.0)
+            }
+          case other if other.children.size == 1 =>
+            walk(other.children.head)
+          case _ =>
+            None
+        }
+      }
+    }
+
+    walk(plan).map(_.cost)
+  }
+
+  /**
    * Estimates heuristic filter selectivity for a leaf relation when column/rowCount statistics
    * are absent (e.g., Parquet/ORC/Iceberg tables without ANALYZE TABLE). Recognizes equality,
    * IN-list, and range predicates while ignoring pure IsNotNull checks.
@@ -986,13 +1203,51 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
   }
 
   private def estimateSizeOnlyLeafStats(leaf: LogicalPlan, sel: Double): Statistics = {
-    val rawBytes = math.max(1.0, leaf.stats.sizeInBytes.toDouble)
-    val effBytes = math.max(1.0, rawBytes * sel)
-    val width = avgRowWidth(leaf.output)
-    val effRows = math.max(1.0, effBytes / width)
+    val base = leaf.stats
+    val (effBytes, effRows) = base.rowCount match {
+      case Some(rows) if rows > 0 =>
+        val rawRows = rows.toDouble
+        val filteredRows = math.max(1.0, rawRows * sel)
+        val width = math.max(1.0, base.sizeInBytes.toDouble / rawRows)
+        (filteredRows * width, filteredRows)
+      case _ =>
+        val rawBytes = math.max(1.0, base.sizeInBytes.toDouble)
+        val filteredBytes = math.max(1.0, rawBytes * sel)
+        val width = avgRowWidth(leaf.output)
+        (filteredBytes, math.max(1.0, filteredBytes / width))
+    }
     Statistics(
       sizeInBytes = BigInt(effBytes.toLong),
-      rowCount = Some(BigInt(effRows.toLong)))
+      rowCount = Some(BigInt(effRows.toLong)),
+      attributeStats = base.attributeStats)
+  }
+
+  /**
+   * Largest equi-join distinct count present on both sides. Matches Spark's rule of using
+   * one key's NDV as the denominator rather than multiplying every key's NDV.
+   */
+  private def maxEquiNdv(join: Join, left: Statistics, right: Statistics): Option[Double] = {
+    def ndv(stats: Statistics, attr: Attribute): Option[BigInt] = {
+      stats.attributeStats.get(attr).flatMap(_.distinctCount).orElse {
+        stats.attributeStats.collectFirst {
+          case (a, stat) if a.semanticEquals(attr) => stat.distinctCount
+        }.flatten
+      }
+    }
+    join match {
+      case ExtractEquiJoinKeys(_, leftKeys, rightKeys, _, _, _, _, _) =>
+        val domains = leftKeys.zip(rightKeys).flatMap {
+          case (l: Attribute, r: Attribute) =>
+            for {
+              ln <- ndv(left, l)
+              rn <- ndv(right, r)
+              if ln > 0 && rn > 0
+            } yield math.max(ln.toDouble, rn.toDouble)
+          case _ => None
+        }
+        if (domains.isEmpty) None else Some(domains.max)
+      case _ => None
+    }
   }
 
   /**
@@ -1035,12 +1290,32 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
     }
 
     val nonEquiFactor = math.pow(0.33, numNonEqui)
+    val ndvOpt = if (numEqui > 0) maxEquiNdv(join, leftEff, rightEff) else None
     val outRows: Double = if (numEqui == 0) {
       lRows * rRows * math.pow(0.33, math.max(1, numNonEqui))
+    } else if (ndvOpt.isDefined) {
+      val ndv = ndvOpt.get
+      val innerCard = (lRows * rRows) / ndv * nonEquiFactor
+      join.joinType match {
+        case LeftSemi =>
+          math.max(1.0, math.min(lRows, lRows * math.min(1.0, rRows / ndv) * nonEquiFactor))
+        case LeftAnti =>
+          val matched = math.min(1.0, rRows / ndv)
+          math.max(1.0, math.min(lRows, lRows * (1.0 - matched)))
+        case LeftOuter => math.max(lRows, innerCard)
+        case RightOuter => math.max(rRows, innerCard)
+        case _ => math.max(1.0, innerCard)
+      }
     } else {
       join.joinType match {
-        case LeftSemi => lRows * math.min(0.5, rightSel) * nonEquiFactor
-        case LeftAnti => lRows * 0.5
+        // EXISTS / NOT EXISTS never multiply rows. Without a distinct count, do not
+        // pretend an unfiltered probe deletes half of the left fact (q50 / q93).
+        case LeftSemi =>
+          val keep = if (rightSel >= 0.85) 0.95 else math.min(0.8, math.max(0.15, rightSel))
+          lRows * keep * nonEquiFactor
+        case LeftAnti =>
+          val keep = if (rightSel >= 0.85) 0.15 else math.min(0.9, math.max(0.5, 1.0 - rightSel))
+          lRows * keep
         case LeftOuter => math.max(lRows, lRows * nonEquiFactor)
         case RightOuter => math.max(rRows, rRows * nonEquiFactor)
         case _ =>
@@ -1106,8 +1381,19 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
 
     val cappedRows = math.max(1.0, math.min(outRows, 1e15))
     val outBytes = math.max(1.0, math.min(cappedRows * avgRowWidth(projectedAttrs), 1e17))
+    val carried = projectedAttrs.flatMap { attr =>
+      val stat = Seq(leftEff, rightEff).view.flatMap { stats =>
+        stats.attributeStats.get(attr).orElse {
+          stats.attributeStats.collectFirst {
+            case (a, columnStat) if a.semanticEquals(attr) => columnStat
+          }
+        }
+      }.headOption
+      stat.map(attr -> _)
+    }
     Statistics(
       sizeInBytes = BigInt(outBytes.toLong),
-      rowCount = Some(BigInt(cappedRows.toLong)))
+      rowCount = Some(BigInt(cappedRows.toLong)),
+      attributeStats = AttributeMap(carried))
   }
 }

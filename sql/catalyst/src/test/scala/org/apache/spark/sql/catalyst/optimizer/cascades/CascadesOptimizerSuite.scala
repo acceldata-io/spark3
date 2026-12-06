@@ -984,4 +984,92 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
         s"Expected selective BHJ(item) BELOW SHJ(customer), got:\n$reordered")
     }
   }
+
+  test("size-only margin still defers unfiltered item when the written order is illegal") {
+    // A huge margin must not put the written order back. Joining unfiltered item before
+    // the birth-month filter is rejected by the deferral rule, so its written cost is
+    // infinite and the reordered plan is kept.
+    withCascadesEnabled {
+      withSQLConf(SQLConf.CASCADES_SIZE_ONLY_REORDER_MARGIN.key -> "1000") {
+        val csItem = $"cs_item_sk".int
+        val csCustomer = $"cs_bill_customer_sk".int
+        val iSk = $"i_item_sk".int
+        val cSk = $"c_customer_sk".int
+        val cMonth = $"c_birth_month".int
+        val cs = SizeOnlyLeaf(Seq(csItem, csCustomer), 296L * 1024 * 1024 * 1024)
+        val item = SizeOnlyLeaf(Seq(iSk), 138L * 1024 * 1024)
+        val customer = Filter(
+          cMonth.in(1, 6, 8, 9, 12, 2),
+          SizeOnlyLeaf(Seq(cSk, cMonth), 1800L * 1024 * 1024))
+        val written = cs.join(item, Inner, Some(csItem === iSk))
+          .join(customer, Inner, Some(csCustomer === cSk))
+        val optimized = CascadesLogicalOptimizer.apply(written)
+        val top = optimized.collectFirst { case j: Join => j }
+        assert(top.isDefined, s"Expected a join:\n$optimized")
+        val itemIsOuter = top.get.left.outputSet.contains(iSk) ||
+          top.get.right.outputSet.contains(iSk)
+        val customerInside = optimized.exists {
+          case j: Join =>
+            val attrs = j.outputSet
+            attrs.contains(iSk) && attrs.contains(cSk) && attrs.contains(csItem)
+          case _ => false
+        }
+        assert(itemIsOuter && customerInside,
+          s"Expected unfiltered item deferred past customer even with a large margin:\n$optimized")
+      }
+    }
+  }
+
+  test("size-only margin keeps a written order whose estimated saving is small") {
+    withCascadesEnabled {
+      withSQLConf(SQLConf.CASCADES_SIZE_ONLY_REORDER_MARGIN.key -> "1000") {
+        val fKeyA = $"f_a".int
+        val fKeyB = $"f_b".int
+        val aKey = $"a_id".int
+        val bKey = $"b_id".int
+        val fact = SizeOnlyLeaf(Seq(fKeyA, fKeyB), 20L * 1024 * 1024 * 1024)
+        val dimA = Filter(
+          $"a_flag".int === 1, SizeOnlyLeaf(Seq(aKey, $"a_flag".int), 30L * 1024 * 1024))
+        val dimB = Filter(
+          $"b_flag".int === 1, SizeOnlyLeaf(Seq(bKey, $"b_flag".int), 40L * 1024 * 1024))
+        val written = fact.join(dimA, Inner, Some(fKeyA === aKey))
+          .join(dimB, Inner, Some(fKeyB === bKey))
+        val optimized = CascadesLogicalOptimizer.apply(written)
+        val top = optimized.collectFirst { case j: Join => j }.get
+        val bIsLeafSide =
+          (!top.left.exists(_.isInstanceOf[Join]) && top.left.outputSet.contains(bKey)) ||
+            (!top.right.exists(_.isInstanceOf[Join]) && top.right.outputSet.contains(bKey))
+        assert(bIsLeafSide,
+          s"Expected the written order to keep the similar dimension B outermost:\n$optimized")
+      }
+    }
+  }
+
+  test("row counts without distinct counts still defer an unfiltered dimension") {
+    withCascadesEnabled {
+      val csItem = $"cs_item_sk".int
+      val csCustomer = $"cs_bill_customer_sk".int
+      val iSk = $"i_item_sk".int
+      val cSk = $"c_customer_sk".int
+      val cMonth = $"c_birth_month".int
+      val cs = StatsTestPlan(
+        Seq(csItem, csCustomer), rowCount = 1400000000L, AttributeMap.empty,
+        Some(296L * 1024 * 1024 * 1024))
+      val item = StatsTestPlan(
+        Seq(iSk), rowCount = 300000L, AttributeMap.empty, Some(138L * 1024 * 1024))
+      val customer = Filter(
+        cMonth.in(1, 6, 8, 9, 12, 2),
+        StatsTestPlan(
+          Seq(cSk, cMonth), rowCount = 12000000L, AttributeMap.empty,
+          Some(1800L * 1024 * 1024)))
+      val written = cs.join(item, Inner, Some(csItem === iSk))
+        .join(customer, Inner, Some(csCustomer === cSk))
+      val optimized = CascadesLogicalOptimizer.apply(written)
+      val top = optimized.collectFirst { case j: Join => j }
+      assert(top.isDefined, s"Expected a join:\n$optimized")
+      val itemOnTop = top.get.left.outputSet.contains(iSk) || top.get.right.outputSet.contains(iSk)
+      assert(itemOnTop,
+        s"Row counts without NDV must not fall through to a cartesian join reorder:\n$optimized")
+    }
+  }
 }

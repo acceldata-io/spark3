@@ -243,23 +243,36 @@ object CascadesCostModel {
     val probeRows = estimateRowCount(probeStats)
     val outRows = estimateRowCount(outputStats)
     val buildBytes = estimateBytes(buildStats)
+    val probeBytes = estimateBytes(probeStats)
     // When rowCount is absent, sizeInBytes reflects compressed on-disk Parquet/ORC file size
     // (often 3-5x smaller than uncompressed in-memory hash-table size). Only expand beyond
     // autoBroadcastJoinThreshold via cascadesMaxBroadcastFactor when real rowCount stats exist.
     val effectiveBroadcastFactor =
       if (buildStats.rowCount.isDefined) conf.cascadesMaxBroadcastFactor else 1.0
-    val maxBroadcastBytes =
+    val standardMaxBytes =
       math.max(0L, conf.autoBroadcastJoinThreshold).toDouble * effectiveBroadcastFactor
+    // A dimension well under the fact (q67 item vs store_sales) is cheaper to broadcast than
+    // to sort-merge, even when it is larger than autoBroadcastJoinThreshold. Join order still
+    // uses the strict threshold so this does not pull an unfiltered dimension in early.
+    val factDimBroadcast =
+      buildBytes > standardMaxBytes &&
+        buildBytes <= conf.cascadesDimBroadcastThreshold.toDouble &&
+        probeBytes >= buildBytes * conf.cascadesDimBroadcastMinFactRatio
 
-    if (conf.autoBroadcastJoinThreshold < 0 || buildBytes > maxBroadcastBytes) {
+    if (conf.autoBroadcastJoinThreshold <= 0 ||
+        buildBytes <= 0 ||
+        (buildBytes > standardMaxBytes && !factDimBroadcast)) {
       CascadesCost.Infinite
     } else {
       // Soft penalty when exceeding standard autoBroadcastJoinThreshold up to maxBroadcastFactor
       // so we only broadcast larger tables when network/sort savings clearly outweigh memory risk.
+      // Cap the penalty for a fact/dimension broadcast so a 100 MB dimension is not priced as
+      // more expensive than sorting the fact.
       val threshold = math.max(1.0, conf.autoBroadcastJoinThreshold.toDouble)
       val memoryRiskMultiplier = if (buildBytes > threshold) {
         val ratio = buildBytes / threshold
-        ratio * ratio
+        val raw = ratio * ratio
+        if (factDimBroadcast) math.min(raw, 8.0) else raw
       } else {
         1.0
       }

@@ -3761,6 +3761,57 @@ object SQLConf {
       .checkValue(v => v >= 1.0, "The factor must be at least 1.0.")
       .createWithDefault(2.0)
 
+  val CASCADES_SIZE_ONLY_REORDER_MARGIN =
+    buildConf("spark.sql.cbo.cascades.sizeOnlyReorderMargin")
+      .doc("When Cascades is reordering joins from file size or row count without column " +
+        "distinct counts, accept a new join order only when its estimated cost is at least " +
+        "this many times cheaper than the join order written in the query. TPC-DS SQL is " +
+        "already ordered; a small estimated saving is inside the noise of those heuristics. " +
+        "A value of 1 keeps every plan the cost model prefers.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 1.0, "The margin must be at least 1.0.")
+      .createWithDefault(2.0)
+
+  val CASCADES_DIM_BROADCAST_THRESHOLD =
+    buildConf("spark.sql.cbo.cascades.dimBroadcastThreshold")
+      .doc("Upper bound on the build side of a BroadcastHashJoin when that side is a " +
+        "dimension and the probe side is at least cascades.dimBroadcastMinFactRatio times " +
+        "larger. This lets Cascades broadcast a dimension such as TPC-DS item (tens of MB) " +
+        "into a fact table instead of sort-merging it. spark.sql.autoBroadcastJoinThreshold " +
+        "still applies when the other side is not a fact.")
+      .version("4.1.0")
+      .bytesConf(ByteUnit.BYTE)
+      .createWithDefaultString("128MB")
+
+  val CASCADES_DIM_BROADCAST_MIN_FACT_RATIO =
+    buildConf("spark.sql.cbo.cascades.dimBroadcastMinFactRatio")
+      .doc("Minimum probe-bytes / build-bytes ratio required before Cascades may broadcast " +
+        "a dimension larger than spark.sql.autoBroadcastJoinThreshold.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v >= 1.0, "The ratio must be at least 1.0.")
+      .createWithDefault(32.0)
+
+  val CASCADES_PARQUET_FOOTER_STATS_ENABLED =
+    buildConf("spark.sql.cbo.cascades.parquetFooterStats.enabled")
+      .doc("When Cascades is enabled and a Parquet scan has no catalog row count, read a " +
+        "sample of Parquet footers for the row count and, for integer columns, the min/max " +
+        "domain. Column distinct counts already stored by ANALYZE (HyperLogLog) are used as-is " +
+        "and are not recomputed by scanning data during planning.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(true)
+
+  val CASCADES_PARQUET_FOOTER_STATS_MAX_FILES =
+    buildConf("spark.sql.cbo.cascades.parquetFooterStats.maxFiles")
+      .doc("Maximum number of Parquet files whose footers are read to estimate row count " +
+        "and integer min/max. Larger tables are sampled and scaled by file size.")
+      .version("4.1.0")
+      .intConf
+      .checkValue(v => v >= 1 && v <= 10000, "The file cap must be between 1 and 10000.")
+      .createWithDefault(32)
+
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
   }
@@ -7512,6 +7563,19 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
   def cascadesCostIoWeight: Double = getConf(SQLConf.CASCADES_COST_IO_WEIGHT)
 
   def cascadesMaxBroadcastFactor: Double = getConf(SQLConf.CASCADES_MAX_BROADCAST_FACTOR)
+
+  def cascadesSizeOnlyReorderMargin: Double = getConf(SQLConf.CASCADES_SIZE_ONLY_REORDER_MARGIN)
+
+  def cascadesDimBroadcastThreshold: Long = getConf(SQLConf.CASCADES_DIM_BROADCAST_THRESHOLD)
+
+  def cascadesDimBroadcastMinFactRatio: Double =
+    getConf(SQLConf.CASCADES_DIM_BROADCAST_MIN_FACT_RATIO)
+
+  def cascadesParquetFooterStatsEnabled: Boolean =
+    getConf(SQLConf.CASCADES_PARQUET_FOOTER_STATS_ENABLED)
+
+  def cascadesParquetFooterStatsMaxFiles: Int =
+    getConf(SQLConf.CASCADES_PARQUET_FOOTER_STATS_MAX_FILES)
 
   def windowExecBufferInMemoryThreshold: Int = getConf(WINDOW_EXEC_BUFFER_IN_MEMORY_THRESHOLD)
 

@@ -17,6 +17,7 @@
 package org.apache.spark.sql.execution.datasources
 
 import org.apache.spark.sql.catalyst.analysis.{MultiInstanceRelation, NormalizeableRelation}
+import org.apache.spark.sql.catalyst.trees.TreeNodeTag
 import org.apache.spark.sql.catalyst.catalog.CatalogTable
 import org.apache.spark.sql.catalyst.expressions.{AttributeMap, AttributeReference}
 import org.apache.spark.sql.catalyst.plans.QueryPlan
@@ -54,9 +55,11 @@ case class LogicalRelation(
     catalogTable = None)
 
   override def computeStats(): Statistics = {
-    catalogTable
-      .flatMap(_.stats.map(_.toPlanStats(output, conf.cboEnabled || conf.planStatsEnabled)))
-      .getOrElse(Statistics(sizeInBytes = relation.sizeInBytes))
+    getTagValue(LogicalRelation.CASCADES_RELATION_STATS).getOrElse {
+      catalogTable
+        .flatMap(_.stats.map(_.toPlanStats(output, conf.cboEnabled || conf.planStatsEnabled)))
+        .getOrElse(Statistics(sizeInBytes = relation.sizeInBytes))
+    }
   }
 
   /** Used to lookup original attribute capitalization */
@@ -112,6 +115,13 @@ case class LogicalRelation(
 }
 
 object LogicalRelation {
+  /**
+   * Row count and column domain attached from Parquet footers when the catalog has no stats.
+   * Read by [[computeStats]] so Cascades can see them without a catalog ANALYZE.
+   */
+  val CASCADES_RELATION_STATS: TreeNodeTag[Statistics] =
+    TreeNodeTag[Statistics]("cascadesRelationStats")
+
   def apply(relation: BaseRelation, isStreaming: Boolean = false): LogicalRelation = {
     // The v1 source may return schema containing char/varchar type. We replace char/varchar
     // with "annotated" string type here as the query engine doesn't support char/varchar yet.

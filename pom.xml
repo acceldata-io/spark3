@@ -979,6 +979,18 @@
         <version>${netty.version}</version>
         <classifier>osx-x86_64</classifier>
       </dependency>
+      <!-- netty-all excludes these, and an unmanaged transitive copy was still
+           resolving at 4.1.117.Final. Pin them to netty.version. -->
+      <dependency>
+        <groupId>io.netty</groupId>
+        <artifactId>netty-codec-dns</artifactId>
+        <version>${netty.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.netty</groupId>
+        <artifactId>netty-resolver-dns</artifactId>
+        <version>${netty.version}</version>
+      </dependency>
       <!-- Netty End -->
       <dependency>
         <groupId>org.jline</groupId>

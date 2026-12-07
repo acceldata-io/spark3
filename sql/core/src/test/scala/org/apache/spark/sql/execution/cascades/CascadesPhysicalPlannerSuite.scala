@@ -352,4 +352,38 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
       }
     }
   }
+
+  test("Cascades keeps sort-merge when the build side is too wide to broadcast") {
+    // Models TPC-DS q31: customer_address is far above autoBroadcastJoinThreshold and under
+    // 1/3 of the fact, so the old cost model hashed it. Sort-merge is faster, and it is what
+    // Spark's JoinSelection picks while preferSortMergeJoin stays on.
+    withTable("wide_fact", "wide_dim") {
+      (1 to 4000).map(i => (i % 20, "p" * 400)).toDF("k", "payload")
+        .write.saveAsTable("wide_fact")
+      (0 until 200).map(i => (i % 20, "d" * 80)).toDF("k", "label")
+        .write.saveAsTable("wide_dim")
+
+      val query = "SELECT f.k, d.label FROM wide_fact f JOIN wide_dim d ON f.k = d.k"
+      withCascadesSQLConf(
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1",
+        SQLConf.CASCADES_DIM_BROADCAST_THRESHOLD.key -> "1",
+        SQLConf.PREFER_SORTMERGEJOIN.key -> "true") {
+        val plan = sql(query).queryExecution.executedPlan
+        assert(plan.collect { case _: SortMergeJoinExec => 1 }.nonEmpty,
+          s"Expected SortMergeJoinExec for a build side above the broadcast budget:\n$plan")
+        assert(plan.collect { case _: ShuffledHashJoinExec => 1 }.isEmpty,
+          s"Did not expect ShuffledHashJoinExec above the broadcast budget:\n$plan")
+        checkSameResultAsBaseline(query, SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1")
+      }
+
+      withCascadesSQLConf(
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1",
+        SQLConf.CASCADES_DIM_BROADCAST_THRESHOLD.key -> "1",
+        SQLConf.PREFER_SORTMERGEJOIN.key -> "false") {
+        val plan = sql(query).queryExecution.executedPlan
+        assert(plan.collect { case _: ShuffledHashJoinExec => 1 }.nonEmpty,
+          s"Expected ShuffledHashJoinExec when preferSortMergeJoin is off:\n$plan")
+      }
+    }
+  }
 }

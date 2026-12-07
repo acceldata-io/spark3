@@ -304,16 +304,24 @@ object CascadesCostModel {
       1.0,
       math.max(10L * 1024 * 1024, conf.autoBroadcastJoinThreshold).toDouble *
         conf.cascadesMaxBroadcastFactor)
+    // Same budget as a normal broadcast. A wider build (q31 customer_address at ~116MB,
+    // under the old 2GB cap and under 1/3 of the fact) is cheaper to sort-merge. Spark's
+    // JoinSelection already refuses shuffled hash join while preferSortMergeJoin is on.
+    val broadcastFactor =
+      if (buildStats.rowCount.isDefined) conf.cascadesMaxBroadcastFactor else 1.0
+    val broadcastBudget =
+      math.max(0L, conf.autoBroadcastJoinThreshold).toDouble * broadcastFactor
 
     // Hard memory-safety guard: never build an in-memory HashedRelation when per-partition build
     // size exceeds safe local hash budget (would OOM executors on large fact-to-fact joins), or
-    // total build side exceeds 2 GB (compressed Parquet expands ~4x in JVM heap), and when
-    // preferSortMergeJoin is enabled require build side to be genuinely smaller than probe.
+    // total build side exceeds 2 GB (compressed Parquet expands ~4x in JVM heap). When
+    // preferSortMergeJoin is on, also refuse a build side that is too large to broadcast.
     val maxTotalShjBytes = 2.0 * 1024 * 1024 * 1024
     val exceedsMemoryBudget =
       perPartitionBuildBytes > maxLocalHashBytes || buildBytes > maxTotalShjBytes
-    val violatesBuildRatio = conf.preferSortMergeJoin && buildBytes * 3.0 > probeBytes
-    if (exceedsMemoryBudget || violatesBuildRatio) {
+    val violatesBuildRatio = buildBytes * 3.0 > probeBytes
+    val preferMerge = conf.preferSortMergeJoin && buildBytes > broadcastBudget
+    if (exceedsMemoryBudget || violatesBuildRatio || preferMerge) {
       return CascadesCost.Infinite
     }
 

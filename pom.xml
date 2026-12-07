@@ -246,7 +246,7 @@
     <icu4j.version>77.1</icu4j.version>
     <junit.version>6.0.0</junit.version>
     <jline.version>2.14.6</jline.version>
-    <jline3.version>3.30.14</jline3.version>
+    <jline3.version>3.30.15</jline3.version>
     <!--
       SPARK-50299: When updating `sbt-jupiter-interface.version`,
       also need to update the version in `SparkBuild.scala` and `plugins.sbt`.

@@ -218,8 +218,8 @@
     <!-- org.apache.commons/commons-pool2/-->
     <commons-pool2.version>2.11.1</commons-pool2.version>
     <datanucleus-core.version>4.1.17</datanucleus-core.version>
-    <guava.version>33.4.0-jre</guava.version>
-    <guava.failureaccess.version>1.0.2</guava.failureaccess.version>
+    <guava.version>33.7.2-jre</guava.version>
+    <guava.failureaccess.version>1.0.3</guava.failureaccess.version>
     <janino.version>3.1.9</janino.version>
     <!--
       Please don't upgrade the version to 3.0.0+,
@@ -310,7 +310,7 @@
 
     <!-- Version used in Connect -->
     <connect.guava.version>33.4.0-jre</connect.guava.version>
-    <guava.failureaccess.version>1.0.2</guava.failureaccess.version>
+    <guava.failureaccess.version>1.0.3</guava.failureaccess.version>
     <io.grpc.version>1.65.1</io.grpc.version>
     <mima.version>1.1.2</mima.version>
     <tomcat.annotations.api.version>6.0.53</tomcat.annotations.api.version>

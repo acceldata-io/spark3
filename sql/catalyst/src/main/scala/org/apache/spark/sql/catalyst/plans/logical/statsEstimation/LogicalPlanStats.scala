@@ -17,6 +17,7 @@
 
 package org.apache.spark.sql.catalyst.plans.logical.statsEstimation
 
+import org.apache.spark.sql.catalyst.optimizer.cascades.CascadesObservedStats
 import org.apache.spark.sql.catalyst.plans.logical._
 
 /**
@@ -31,12 +32,29 @@ trait LogicalPlanStats { self: LogicalPlan =>
    * [[invalidateStatsCache()]].
    */
   def stats: Statistics = statsCache.getOrElse {
-    if (conf.cboEnabled) {
-      statsCache = Option(BasicStatsPlanVisitor.visit(self))
+    val estimated = if (conf.cboEnabled) {
+      BasicStatsPlanVisitor.visit(self)
     } else {
-      statsCache = Option(SizeInBytesOnlyStatsPlanVisitor.visit(self))
+      SizeInBytesOnlyStatsPlanVisitor.visit(self)
     }
-    statsCache.get
+    // A previous query's stage output wins for cardinality. Column NDV stays on the estimate.
+    // LogicalQueryStage already carries this query's own runtime stats.
+    val observed = if (self.isInstanceOf[LogicalQueryStage]) {
+      None
+    } else {
+      getTagValue(CascadesObservedStats.TAG)
+    }
+    val result = observed match {
+      case Some(stats) if stats.rowCount.isDefined =>
+        estimated.copy(
+          sizeInBytes = stats.sizeInBytes.max(1),
+          rowCount = stats.rowCount,
+          isRuntime = true)
+      case _ =>
+        estimated
+    }
+    statsCache = Option(result)
+    result
   }
 
   /** A cache for the estimated statistics, such that it will only be computed once. */

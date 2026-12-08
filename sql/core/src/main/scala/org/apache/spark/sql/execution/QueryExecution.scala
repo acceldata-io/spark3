@@ -247,6 +247,7 @@ class QueryExecution(
       // optimizing and planning.
       val planToOptimize = withCachedData.clone()
       cascades.CascadesRelationStats.attach(planToOptimize)
+      cascades.CascadesRuntimeStats.ensureInstalled()
       val plan =
         sparkSession.sessionState.optimizer.executeAndTrack(planToOptimize, tracker)
       // We do not want optimized plans to be re-analyzed as literals that have been constant

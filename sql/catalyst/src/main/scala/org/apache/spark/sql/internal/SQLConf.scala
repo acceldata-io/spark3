@@ -3812,6 +3812,18 @@ object SQLConf {
       .checkValue(v => v >= 1 && v <= 10000, "The file cap must be between 1 and 10000.")
       .createWithDefault(32)
 
+  val CASCADES_RUNTIME_STATS_ENABLED =
+    buildConf("spark.sql.cbo.cascades.runtimeStats.enabled")
+      .doc("When Cascades is enabled, remember the row count and byte size of each AQE " +
+        "stage and, on a later compile, use those numbers for a logical operator with the " +
+        "same tables, filters, and join keys. The key includes the scan's file size or " +
+        "Iceberg table version, so a rewrite does not reuse a stale count. Plans that " +
+        "contain LIMIT are not recorded. The observed count is the median of the last " +
+        "few runs of that shape.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(true)
+
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
   }
@@ -7576,6 +7588,9 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
 
   def cascadesParquetFooterStatsMaxFiles: Int =
     getConf(SQLConf.CASCADES_PARQUET_FOOTER_STATS_MAX_FILES)
+
+  def cascadesRuntimeStatsEnabled: Boolean =
+    getConf(SQLConf.CASCADES_RUNTIME_STATS_ENABLED)
 
   def windowExecBufferInMemoryThreshold: Int = getConf(WINDOW_EXEC_BUFFER_IN_MEMORY_THRESHOLD)
 

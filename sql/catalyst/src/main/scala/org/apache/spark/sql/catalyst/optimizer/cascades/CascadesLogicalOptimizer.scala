@@ -602,6 +602,12 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
       return plan
     }
 
+    // Row counts and byte sizes recorded from earlier AQE stages. Applied here, after predicate
+    // pushdown, so the shape matches the logical link captured at execution.
+    if (conf.cascadesRuntimeStatsEnabled) {
+      CascadesObservedStats.apply(plan)
+    }
+
     // Step 1: Join Reordering (Cascades Memo / DPHyp / Physical-Cost Greedy)
     val joinReordered = if (conf.joinReorderEnabled) {
       val transformed = plan.transformDownWithPruning(_.containsPattern(JOIN), ruleId) {

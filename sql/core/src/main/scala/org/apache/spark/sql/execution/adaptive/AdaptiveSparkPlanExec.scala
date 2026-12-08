@@ -41,7 +41,11 @@ import org.apache.spark.sql.catalyst.util.sideBySide
 import org.apache.spark.sql.classic.SparkSession
 import org.apache.spark.sql.errors.QueryExecutionErrors
 import org.apache.spark.sql.execution._
-import org.apache.spark.sql.execution.cascades.{CascadesPhysicalPlanner, CascadesRelationStats}
+import org.apache.spark.sql.execution.cascades.{
+  CascadesPhysicalPlanner,
+  CascadesRelationStats,
+  CascadesRuntimeStats
+}
 import org.apache.spark.sql.execution.adaptive.AdaptiveSparkPlanExec._
 import org.apache.spark.sql.execution.bucketing.{CoalesceBucketsInJoin, DisableUnnecessaryBucketedScan}
 import org.apache.spark.sql.execution.columnar.InMemoryTableScanLike
@@ -332,6 +336,7 @@ case class AdaptiveSparkPlanExec(
         (Seq(nextMsg) ++ rem.asScala).foreach {
           case StageSuccess(stage, res) =>
             stage.resultOption.set(Some(res))
+            CascadesRuntimeStats.recordStage(stage)
           case StageFailure(stage, ex) =>
             stage.error.set(Some(ex))
             errors.append(ex)

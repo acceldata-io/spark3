@@ -38,7 +38,7 @@ import org.apache.spark.sql.AnalysisException
 import org.apache.spark.sql.catalyst.{CurrentUserContext, FunctionIdentifier, InternalRow, SQLConfHelper, TableIdentifier}
 import org.apache.spark.sql.catalyst.analysis.{MultiInstanceRelation, NormalizeableRelation, Resolver, SchemaBinding, SchemaCompensation, SchemaEvolution, SchemaTypeEvolution, SchemaUnsupported, UnresolvedLeafNode, ViewSchemaMode}
 import org.apache.spark.sql.catalyst.catalog.CatalogTable.VIEW_STORING_ANALYZED_PLAN
-import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeMap, AttributeReference, Cast, ExprId, Literal}
+import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeMap, AttributeReference, AttributeSet, Cast, ExprId, Literal}
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.plans.logical.statsEstimation.EstimationUtils
 import org.apache.spark.sql.catalyst.types.DataTypeUtils
@@ -826,7 +826,9 @@ object CatalogTable {
 case class CatalogStatistics(
     sizeInBytes: BigInt,
     rowCount: Option[BigInt] = None,
-    colStats: Map[String, CatalogColumnStat] = Map.empty) {
+    colStats: Map[String, CatalogColumnStat] = Map.empty,
+    // (POC) Joint NDV of column groups (Cadence), keyed by the group's column names.
+    columnGroupNdv: Map[Seq[String], BigInt] = Map.empty) {
 
   /**
    * Convert [[CatalogStatistics]] to [[Statistics]], and match column stats to attributes based
@@ -838,7 +840,12 @@ case class CatalogStatistics(
         .flatMap(a => colStats.get(a.name).map(a -> _.toPlanStat(a.name, a.dataType))))
       // Estimate size as number of rows * row size.
       val size = EstimationUtils.getOutputSize(planOutput, rowCount.get, attrStats)
-      Statistics(sizeInBytes = size, rowCount = rowCount, attributeStats = attrStats)
+      val groups = columnGroupNdv.toSeq.flatMap { case (names, ndv) =>
+        val attrs = names.flatMap(n => planOutput.find(_.name.equalsIgnoreCase(n)))
+        if (attrs.size == names.size) Some(AttributeSet(attrs) -> ndv) else None
+      }
+      Statistics(sizeInBytes = size, rowCount = rowCount, attributeStats = attrStats,
+        columnGroupNdv = groups)
     } else {
       // When plan statistics are disabled or the table doesn't have other statistics,
       // we apply the size-only estimation strategy and only propagate sizeInBytes in statistics.

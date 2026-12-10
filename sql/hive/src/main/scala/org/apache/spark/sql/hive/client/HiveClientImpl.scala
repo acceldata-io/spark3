@@ -606,12 +606,18 @@ private[hive] class HiveClientImpl(
 
   override def alterTableProps(
       rawHiveTable: RawHiveTable,
-      newProps: Map[String, String]): Unit = withHiveState {
+      newProps: Map[String, String],
+      skipMetastoreStatsUpdate: Boolean): Unit = withHiveState {
     val hiveTable = rawHiveTable.rawTable.asInstanceOf[HiveTable]
     val newPropsMap = new JHashMap[String, String]()
     newPropsMap.putAll(newProps.asJava)
     hiveTable.getTTable.setParameters(newPropsMap)
-    shim.alterTable(client, s"${hiveTable.getDbName}.${hiveTable.getTableName}", hiveTable)
+    val name = s"${hiveTable.getDbName}.${hiveTable.getTableName}"
+    if (skipMetastoreStatsUpdate) {
+      shim.alterTableNoStatsUpdate(client, name, hiveTable)
+    } else {
+      shim.alterTable(client, name, hiveTable)
+    }
   }
 
   override def alterTableDataSchema(

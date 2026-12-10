@@ -131,7 +131,10 @@ private[hive] trait HiveClient {
   def alterTable(dbName: String, tableName: String, table: CatalogTable): Unit
 
   /** Alter a table properties */
-  def alterTableProps(rawHiveTable: RawHiveTable, newProps: Map[String, String]): Unit
+  def alterTableProps(
+      rawHiveTable: RawHiveTable,
+      newProps: Map[String, String],
+      skipMetastoreStatsUpdate: Boolean = false): Unit
 
   /**
    * Updates the given table with a new data schema and table properties, and keep everything else

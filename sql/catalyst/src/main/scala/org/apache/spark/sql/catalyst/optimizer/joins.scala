@@ -297,14 +297,16 @@ trait JoinSelectionHelper extends Logging {
       if (hintOnly) {
         hintToBroadcastLeft(join.hint)
       } else {
-        canBroadcastBySize(join.left, conf) && !hintToNotBroadcastLeft(join.hint)
+        canBroadcastBySize(join.left, conf) && !hintToNotBroadcastLeft(join.hint) &&
+          !BroadcastBuildCost.rejectBroadcast(join, buildLeft = true, conf)
       }
     }
     def shouldBuildRight(): Boolean = {
       if (hintOnly) {
         hintToBroadcastRight(join.hint)
       } else {
-        canBroadcastBySize(join.right, conf) && !hintToNotBroadcastRight(join.hint)
+        canBroadcastBySize(join.right, conf) && !hintToNotBroadcastRight(join.hint) &&
+          !BroadcastBuildCost.rejectBroadcast(join, buildLeft = false, conf)
       }
     }
     getBuildSide(

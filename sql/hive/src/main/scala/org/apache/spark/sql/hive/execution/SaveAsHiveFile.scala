@@ -22,11 +22,12 @@ import org.apache.hadoop.conf.Configuration
 import org.apache.spark.internal.io.FileCommitProtocol
 import org.apache.spark.sql.catalyst.catalog.BucketSpec
 import org.apache.spark.sql.catalyst.catalog.CatalogTypes.TablePartitionSpec
-import org.apache.spark.sql.catalyst.expressions.Attribute
+import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeSet}
 import org.apache.spark.sql.classic.SparkSession
 import org.apache.spark.sql.execution.SparkPlan
 import org.apache.spark.sql.execution.command.DataWritingCommand
 import org.apache.spark.sql.execution.datasources.{FileFormat, FileFormatWriter}
+import org.apache.spark.sql.execution.datasources.cadence.CadenceWriteTarget
 
 // Base trait from which all hive insert statement physical execution extends.
 private[hive] trait SaveAsHiveFile extends DataWritingCommand {
@@ -40,12 +41,17 @@ private[hive] trait SaveAsHiveFile extends DataWritingCommand {
       customPartitionLocations: Map[TablePartitionSpec, String] = Map.empty,
       partitionAttributes: Seq[Attribute] = Nil,
       bucketSpec: Option[BucketSpec] = None,
-      options: Map[String, String] = Map.empty): Set[String] = {
+      options: Map[String, String] = Map.empty,
+      // The target table and how this write changes it, for Cadence write-time statistics.
+      // None for writes that do not target a catalog table (e.g. INSERT OVERWRITE DIRECTORY).
+      cadenceTarget: Option[CadenceWriteTarget] = None): Set[String] = {
 
     val committer = FileCommitProtocol.instantiate(
       sparkSession.sessionState.conf.fileCommitProtocolClass,
       jobId = java.util.UUID.randomUUID().toString,
       outputPath = outputLocation)
+
+    val dataColumns = outputColumns.filterNot(AttributeSet(partitionAttributes).contains)
 
     FileFormatWriter.write(
       sparkSession = sparkSession,
@@ -57,7 +63,8 @@ private[hive] trait SaveAsHiveFile extends DataWritingCommand {
       hadoopConf = hadoopConf,
       partitionColumns = partitionAttributes,
       bucketSpec = bucketSpec,
-      statsTrackers = Seq(basicWriteJobStatsTracker(hadoopConf)),
+      statsTrackers = writeJobStatsTrackers(
+        sparkSession, hadoopConf, cadenceTarget, dataColumns, partitionAttributes),
       options = options)
   }
 }

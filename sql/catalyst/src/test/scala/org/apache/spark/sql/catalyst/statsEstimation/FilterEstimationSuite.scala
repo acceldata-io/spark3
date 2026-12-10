@@ -21,18 +21,20 @@ import java.sql.Date
 
 import org.apache.spark.sql.catalyst.expressions._
 import org.apache.spark.sql.catalyst.expressions.Literal.{FalseLiteral, TrueLiteral}
-import org.apache.spark.sql.catalyst.plans.LeftOuter
+import org.apache.spark.sql.catalyst.expressions.objects.StaticInvoke
+import org.apache.spark.sql.catalyst.plans.{Inner, LeftOuter, PlanTest}
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.plans.logical.statsEstimation.ColumnStatsMap
 import org.apache.spark.sql.catalyst.plans.logical.statsEstimation.EstimationUtils._
-import org.apache.spark.sql.catalyst.util.DateTimeUtils
+import org.apache.spark.sql.catalyst.util.{CharVarcharCodegenUtils, DateTimeUtils}
+import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.types._
 
 /**
  * In this test suite, we test predicates containing the following operators:
  * =, <, <=, >, >=, AND, OR, IS NULL, IS NOT NULL, IN, NOT IN
  */
-class FilterEstimationSuite extends StatsEstimationTestBase {
+class FilterEstimationSuite extends StatsEstimationTestBase with PlanTest {
 
   // Suppose our test table has 10 rows and 10 columns.
   // column cint has values: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
@@ -488,6 +490,35 @@ class FilterEstimationSuite extends StatsEstimationTestBase {
       expectedRowCount = 1)
   }
 
+  test("CHAR read-side padding does not hide a column from estimation") {
+    def padded(a: Attribute): Expression = StaticInvoke(
+      classOf[CharVarcharCodegenUtils], StringType, "readSidePadding",
+      a :: Literal(2) :: Nil, returnNullable = false)
+    withSQLConf(SQLConf.CBO_CHAR_PADDING_ESTIMATION_ENABLED.key -> "true") {
+      // Equality: same estimate as on the bare column.
+      validateEstimatedStats(
+        Filter(EqualTo(padded(attrString), Literal("A2")),
+          childStatsTestPlan(Seq(attrString), 10L)),
+        Seq(attrString -> ColumnStat(distinctCount = Some(1), min = None, max = None,
+          nullCount = Some(0), avgLen = Some(2), maxLen = Some(2))),
+        expectedRowCount = 1)
+      // IN list.
+      validateEstimatedStats(
+        Filter(In(padded(attrString), Seq(Literal("A1"), Literal("A2"), Literal("A3"))),
+          childStatsTestPlan(Seq(attrString), 10L)),
+        Seq(attrString -> ColumnStat(distinctCount = Some(3), min = None, max = None,
+          nullCount = Some(0), avgLen = Some(2), maxLen = Some(2))),
+        expectedRowCount = 3)
+      // A projection of the padded column keeps the column's statistics.
+      val aliased = Alias(padded(attrString), "cstring_padded")()
+      assert(getAliasStats(Seq(aliased), AttributeMap(Seq(attrString -> colStatString)), 10)
+        === Seq(aliased.toAttribute -> colStatString))
+    }
+    // Off by default: the padded column's projection loses its statistics, as in stock Spark.
+    assert(getAliasStats(Seq(Alias(padded(attrString), "p")()),
+      AttributeMap(Seq(attrString -> colStatString)), 10).isEmpty)
+  }
+
   test("cstring < 'A2' - unsupported condition") {
     validateEstimatedStats(
       Filter(LessThan(attrString, Literal("A2")), childStatsTestPlan(Seq(attrString), 10L)),
@@ -881,6 +912,43 @@ class FilterEstimationSuite extends StatsEstimationTestBase {
     assert(columnStatsMap.hasMinMaxStats(attrNoDistinct))
     assert(columnStatsMap.hasMinMaxStats(attrNoCount))
     assert(!columnStatsMap.hasMinMaxStats(attrNoMinMax))
+  }
+
+  test("dynamic partition pruning filter: selectivity from the build key's NDV") {
+    def stat(ndv: Int, min: Int, max: Int): ColumnStat = ColumnStat(distinctCount = Some(ndv),
+      min = Some(min), max = Some(max), nullCount = Some(0), avgLen = Some(4), maxLen = Some(4))
+    // Fact: 100k rows over 1,000 date keys. Build: a filtered date dimension keeping 100 keys.
+    val (factKey, factVal) = (attr("fact_date"), attr("fact_val"))
+    val fact = StatsTestPlan(Seq(factKey, factVal), 100000,
+      AttributeMap(Seq(factKey -> stat(1000, 1, 1000), factVal -> stat(50, 1, 50))))
+    val dateKey = attr("d_date_sk")
+    val build = StatsTestPlan(Seq(dateKey), 100, AttributeMap(Seq(dateKey -> stat(100, 1, 100))))
+    val dpp = DynamicPruningSubquery(factKey, build, Seq(dateKey), Seq(0), onlyInBroadcast = false)
+    withSQLConf(SQLConf.CBO_DPP_SELECTIVITY_ENABLED.key -> "true",
+        SQLConf.CBO_NDV_SAMPLING_SCALING_ENABLED.key -> "true") {
+      val filtered = Filter(dpp, fact)
+      assert(filtered.stats.rowCount.contains(10000))
+      assert(filtered.stats.attributeStats(factKey).distinctCount.contains(100))
+      // A non-referenced low-cardinality column survives the pruning (sampling scaling).
+      assert(filtered.stats.attributeStats(factVal).distinctCount.contains(50))
+      // The join with the same build side does not reduce the rows a second time.
+      val joined = Join(filtered, build, Inner, Some(EqualTo(factKey, dateKey)), JoinHint.NONE)
+      assert(joined.stats.rowCount.contains(10000))
+    }
+    // Off by default: the filter counts as unknown (selectivity 1).
+    assert(Filter(dpp, fact).stats.rowCount.contains(100000))
+    // A broadcast-only filter whose build side is not broadcast prunes nothing at runtime.
+    val broadcastOnly = dpp.copy(onlyInBroadcast = true)
+    withSQLConf(SQLConf.CBO_DPP_SELECTIVITY_ENABLED.key -> "true",
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "-1") {
+      assert(Filter(broadcastOnly, fact).stats.rowCount.contains(100000))
+    }
+    // ... but does when the build side is small enough to be broadcast.
+    val smallBuild = broadcastOnly.copy(buildQuery = build.copy(size = Some(BigInt(400))))
+    withSQLConf(SQLConf.CBO_DPP_SELECTIVITY_ENABLED.key -> "true") {
+      assert(Filter(broadcastOnly, fact).stats.rowCount.contains(100000))
+      assert(Filter(smallBuild, fact).stats.rowCount.contains(10000))
+    }
   }
 
   private def childStatsTestPlan(

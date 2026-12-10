@@ -115,6 +115,21 @@ private[client] sealed abstract class Shim {
 
   def alterTable(hive: Hive, tableName: String, table: Table): Unit
 
+  /**
+   * [[alterTable]], asking the metastore not to recompute the table's basic statistics
+   * (`DO_NOT_UPDATE_STATS`). Without it the metastore lists every file of an unpartitioned
+   * table on each alter, which is wasted when only Spark's statistics properties change.
+   * Clients without environment-context support fall back to a plain alter.
+   */
+  def alterTableNoStatsUpdate(hive: Hive, tableName: String, table: Table): Unit =
+    alterTable(hive, tableName, table)
+
+  protected def noStatsUpdateContext: EnvironmentContext = {
+    val context = new EnvironmentContext()
+    context.putToProperties("DO_NOT_UPDATE_STATS", "true")
+    context
+  }
+
   def alterPartitions(hive: Hive, tableName: String, newParts: JList[Partition]): Unit
 
   def createTable(hive: Hive, table: Table, ifNotExists: Boolean): Unit
@@ -1115,6 +1130,11 @@ private[client] class Shim_v2_1 extends Shim_v2_0 {
     alterTableMethod.invoke(hive, tableName, table, environmentContextInAlterTable)
   }
 
+  override def alterTableNoStatsUpdate(hive: Hive, tableName: String, table: Table): Unit = {
+    recordHiveCall()
+    alterTableMethod.invoke(hive, tableName, table, noStatsUpdateContext)
+  }
+
   override def alterPartitions(hive: Hive, tableName: String, newParts: JList[Partition]): Unit = {
     recordHiveCall()
     alterPartitionsMethod.invoke(hive, tableName, newParts, environmentContextInAlterTable)
@@ -1383,6 +1403,12 @@ private[client] class Shim_v4_0 extends Shim_v3_1 {
       environmentContextInAlterTable,
       transactional: JBoolean
     )
+  }
+
+  override def alterTableNoStatsUpdate(hive: Hive, tableName: String, table: Table): Unit = {
+    recordHiveCall()
+    val transactional = false
+    alterTableMethod.invoke(hive, tableName, table, noStatsUpdateContext, transactional: JBoolean)
   }
 
   override def loadTable(

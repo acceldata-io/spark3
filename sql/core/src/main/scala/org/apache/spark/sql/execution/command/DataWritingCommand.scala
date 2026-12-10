@@ -29,6 +29,8 @@ import org.apache.spark.sql.classic.SparkSession
 import org.apache.spark.sql.errors.QueryCompilationErrors
 import org.apache.spark.sql.execution.{SparkPlan, SQLExecution}
 import org.apache.spark.sql.execution.datasources.BasicWriteJobStatsTracker
+import org.apache.spark.sql.execution.datasources.WriteJobStatsTracker
+import org.apache.spark.sql.execution.datasources.cadence.{CadenceHooks, CadenceWriteTarget}
 import org.apache.spark.sql.execution.metric.{SQLMetric, SQLMetrics}
 import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.util.SerializableConfiguration
@@ -58,6 +60,29 @@ trait DataWritingCommand extends UnaryCommand with CTEInChildren {
   def basicWriteJobStatsTracker(hadoopConf: Configuration): BasicWriteJobStatsTracker = {
     val serializableHadoopConf = new SerializableConfiguration(hadoopConf)
     new BasicWriteJobStatsTracker(serializableHadoopConf, metrics)
+  }
+
+  /**
+   * The trackers a V1 write should use: the stock [[BasicWriteJobStatsTracker]], plus - when
+   * `spark.sql.cadence.enabled` is set and the write targets a catalog table - the Cadence
+   * write-time statistics tracker (POC; see the Cadence design doc, section 5.1, patch P1). A
+   * strict no-op on an unconfigured cluster.
+   *
+   * @param dataColumns      the columns written to files.
+   * @param partitionColumns the dynamic partition columns passed to `FileFormatWriter`.
+   */
+  def writeJobStatsTrackers(
+      sparkSession: SparkSession,
+      hadoopConf: Configuration,
+      cadenceTarget: Option[CadenceWriteTarget],
+      dataColumns: Seq[Attribute],
+      partitionColumns: Seq[Attribute]): Seq[WriteJobStatsTracker] = {
+    val cadenceTracker = cadenceTarget.flatMap { target =>
+      // `numOutputBytes` is filled in by the basic tracker, which must stay first in the list.
+      CadenceHooks.buildWriteJobStatsTracker(
+        sparkSession, target, dataColumns, partitionColumns, metrics.get("numOutputBytes"))
+    }
+    basicWriteJobStatsTracker(hadoopConf) +: cadenceTracker.toSeq
   }
 
   def run(sparkSession: SparkSession, child: SparkPlan): Seq[Row]

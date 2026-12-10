@@ -17,12 +17,50 @@
 
 package org.apache.spark.sql.catalyst.plans.logical.statsEstimation
 
-import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeMap}
+import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeMap, AttributeSet}
 import org.apache.spark.sql.catalyst.plans.logical.{Aggregate, Statistics}
+import org.apache.spark.sql.internal.SQLConf
 
 
 object AggregateEstimation {
   import EstimationUtils._
+
+  /**
+   * (POC) Output rows from a column group: a base relation under the aggregate has a column
+   * group whose attributes are all grouping columns. The group's joint NDV, measured on the
+   * whole relation, is scaled to the aggregate input's row count with sampling scaling, then
+   * multiplied by the NDVs of the other grouping columns. With several matching groups the
+   * largest wins. The caller takes the minimum with the per-column product, so this never
+   * raises the estimate.
+   */
+  private def columnGroupRows(agg: Aggregate, childStats: Statistics): Option[BigInt] = {
+    val grouping = agg.groupingExpressions.map(_.asInstanceOf[Attribute])
+    val groupingSet = AttributeSet(grouping)
+    val candidates: Seq[(AttributeSet, BigInt, Option[BigInt])] =
+      agg.child.collectLeaves().flatMap { leaf =>
+        val leafRows = leaf.stats.rowCount
+        leaf.stats.columnGroupNdv.collect {
+          case (g, ndv) if g.size >= 2 && g.subsetOf(groupingSet) => (g, ndv, leafRows)
+        }
+      }
+    if (candidates.isEmpty) {
+      None
+    } else {
+      val (group, ndv, leafRows) = candidates.maxBy(_._1.size)
+      val inputRows = childStats.rowCount.get
+      val scaled = leafRows.map(n => scaleNdvBySampling(n, inputRows, ndv)).getOrElse(ndv)
+      // Column groups skip rows with a null in the group; nulls add at most one group.
+      val groupHasNull = grouping.filter(group.contains).exists { a =>
+        childStats.attributeStats(a).nullCount.exists(_ > 0)
+      }
+      val withNull = if (groupHasNull) scaled + 1 else scaled
+      val extra = grouping.filterNot(group.contains).map { a =>
+        val s = childStats.attributeStats(a)
+        s.distinctCount.get + (if (s.nullCount.get > 0) 1 else 0)
+      }.foldLeft(BigInt(1))(_ * _)
+      Some(withNull * extra)
+    }
+  }
 
   /**
    * Estimate the number of output rows based on column stats of group-by columns, and propagate
@@ -49,6 +87,9 @@ object AggregateEstimation {
           }
           res * distinctValue
         })
+      if (agg.groupingExpressions.size >= 2 && SQLConf.get.cboAggColumnGroupNdvEnabled) {
+        columnGroupRows(agg, childStats).foreach(r => outputRows = outputRows.min(r))
+      }
 
       outputRows = if (agg.groupingExpressions.isEmpty) {
         // If there's no group-by columns, the output is a single row containing values of aggregate

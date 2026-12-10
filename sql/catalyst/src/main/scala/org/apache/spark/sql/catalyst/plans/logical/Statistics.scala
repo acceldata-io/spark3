@@ -51,12 +51,16 @@ object Statistics {
  * @param attributeStats Statistics for Attributes.
  * @param isRuntime Whether the statistics is inferred from query stage runtime statistics during
  *                  adaptive query execution.
+ * @param columnGroupNdv (POC) Joint distinct counts of column groups of a base relation, as
+ *                       measured on the whole relation. Only leaf relations set this; operators
+ *                       do not propagate it, and join estimation looks it up on the leaves.
  */
 case class Statistics(
     sizeInBytes: BigInt,
     rowCount: Option[BigInt] = None,
     attributeStats: AttributeMap[ColumnStat] = AttributeMap(Nil),
-    isRuntime: Boolean = false) {
+    isRuntime: Boolean = false,
+    columnGroupNdv: Seq[(AttributeSet, BigInt)] = Nil) {
 
   override def toString: String = "Statistics(" + simpleString + ")"
 
@@ -125,10 +129,11 @@ case class ColumnStat(
   def updateCountStats(
       oldNumRows: BigInt,
       newNumRows: BigInt,
-      updatedColumnStatOpt: Option[ColumnStat] = None): ColumnStat = {
+      updatedColumnStatOpt: Option[ColumnStat] = None,
+      independent: Boolean = false): ColumnStat = {
     val updatedColumnStat = updatedColumnStatOpt.getOrElse(this)
-    val newDistinctCount = EstimationUtils.updateStat(oldNumRows, newNumRows,
-      distinctCount, updatedColumnStat.distinctCount)
+    val newDistinctCount = EstimationUtils.updateNdv(oldNumRows, newNumRows,
+      distinctCount, updatedColumnStat.distinctCount, independent)
     val newNullCount = EstimationUtils.updateStat(oldNumRows, newNumRows,
       nullCount, updatedColumnStat.nullCount)
     updatedColumnStat.copy(distinctCount = newDistinctCount, nullCount = newNullCount)

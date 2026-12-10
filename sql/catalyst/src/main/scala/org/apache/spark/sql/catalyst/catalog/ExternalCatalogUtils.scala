@@ -37,6 +37,25 @@ object ExternalCatalogUtils {
   // depend on Hive.
   val DEFAULT_PARTITION_NAME = "__HIVE_DEFAULT_PARTITION__"
 
+  private val skipMetastoreStatsUpdate = new ThreadLocal[Boolean] {
+    override def initialValue(): Boolean = false
+  }
+
+  /**
+   * Runs `f` with a request that statistics updates it makes through
+   * [[ExternalCatalog.alterTableStats]] do not also make the metastore recompute the table's
+   * basic statistics (Hive's `DO_NOT_UPDATE_STATS`). Used by callers that have just measured
+   * the table themselves; every other statistics update keeps the metastore's default.
+   */
+  def withoutMetastoreStatsUpdate[T](f: => T): T = {
+    val previous = skipMetastoreStatsUpdate.get
+    skipMetastoreStatsUpdate.set(true)
+    try f finally skipMetastoreStatsUpdate.set(previous)
+  }
+
+  /** Whether the current thread is inside [[withoutMetastoreStatsUpdate]]. */
+  def isMetastoreStatsUpdateSkipped: Boolean = skipMetastoreStatsUpdate.get
+
   //////////////////////////////////////////////////////////////////////////////////////////////////
   // The following string escaping code is mainly copied from Hive (o.a.h.h.common.FileUtils).
   //////////////////////////////////////////////////////////////////////////////////////////////////

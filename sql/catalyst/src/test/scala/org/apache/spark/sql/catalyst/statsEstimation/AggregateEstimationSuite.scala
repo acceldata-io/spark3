@@ -17,7 +17,7 @@
 
 package org.apache.spark.sql.catalyst.statsEstimation
 
-import org.apache.spark.sql.catalyst.expressions.{Alias, Attribute, AttributeMap, Literal}
+import org.apache.spark.sql.catalyst.expressions.{Alias, Attribute, AttributeMap, AttributeSet, Literal}
 import org.apache.spark.sql.catalyst.expressions.aggregate.Count
 import org.apache.spark.sql.catalyst.plans.PlanTest
 import org.apache.spark.sql.catalyst.plans.logical._
@@ -159,6 +159,39 @@ class AggregateEstimationSuite extends StatsEstimationTestBase with PlanTest {
         // From UnaryNode.computeStats, childSize * outputRowSize / childRowSize
         Statistics(sizeInBytes = 48 * (8 + 4 + 8) / (8 + 4)))
     }
+  }
+
+  test("column group NDV bounds the output of a multi-column group-by") {
+    def stat(ndv: Int): ColumnStat = ColumnStat(distinctCount = Some(ndv), min = Some(1),
+      max = Some(ndv), nullCount = Some(0), avgLen = Some(4), maxLen = Some(4))
+    val (cust, store) = (attr("cust"), attr("store"))
+    // 1M rows, 100k customers, 200 stores: the product (20M) is capped at 1M rows, but each
+    // customer shops at ~3 stores, so the group says 300k.
+    def agg(groups: Seq[(AttributeSet, BigInt)]): Aggregate = Aggregate(Seq(cust, store),
+      Seq(cust, store), StatsTestPlan(Seq(cust, store), 1000000,
+        AttributeMap(Seq(cust -> stat(100000), store -> stat(200))), columnGroupNdv = groups))
+    val group = Seq(AttributeSet(Seq(cust, store)) -> BigInt(300000))
+    // Off by default: stock estimate.
+    assert(agg(group).stats.rowCount.contains(1000000))
+    withSQLConf(SQLConf.CBO_AGG_COLUMN_GROUP_NDV_ENABLED.key -> "true") {
+      assert(agg(Nil).stats.rowCount.contains(1000000))
+      assert(agg(group).stats.rowCount.contains(300000))
+      // Never raises the estimate.
+      assert(agg(Seq(AttributeSet(Seq(cust, store)) -> BigInt(5000000))).stats.rowCount
+        .contains(1000000))
+    }
+  }
+
+  test("NDV scaling: sampling formula keeps low-cardinality columns") {
+    // 201 stores over 27.8M rows, 18% of rows kept: linear gives 37, sampling keeps 201.
+    assert(scaleNdvBySampling(27800000, 5050000, 201) == 201)
+    // A unique column scales linearly.
+    assert(scaleNdvBySampling(1000000, 250000, 1000000) == 250000)
+    // In between, bounded by both the old NDV and the new row count.
+    val mid = scaleNdvBySampling(1000000, 100000, 500000)
+    assert(mid > 50000 && mid < 100000)
+    assert(scaleNdvBySampling(100, 100, 7) == 7)
+    assert(scaleNdvBySampling(100, 0, 7) == 0)
   }
 
   private def checkAggStats(

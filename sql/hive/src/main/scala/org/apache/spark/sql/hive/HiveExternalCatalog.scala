@@ -19,11 +19,14 @@ package org.apache.spark.sql.hive
 
 import java.io.IOException
 import java.lang.reflect.InvocationTargetException
+import java.net.{URLDecoder, URLEncoder}
+import java.nio.charset.StandardCharsets
 import java.util
 import java.util.Locale
 
 import scala.annotation.tailrec
 import scala.collection.mutable
+import scala.util.Try
 import scala.util.control.NonFatal
 
 import org.apache.hadoop.conf.Configuration
@@ -35,7 +38,7 @@ import org.apache.thrift.TException
 
 import org.apache.spark.{SparkConf, SparkException}
 import org.apache.spark.internal.Logging
-import org.apache.spark.internal.LogKeys.{DATABASE_NAME, INCOMPATIBLE_TYPES, PROVIDER, SCHEMA, SCHEMA2, TABLE_NAME}
+import org.apache.spark.internal.LogKeys.{DATABASE_NAME, INCOMPATIBLE_TYPES, PROPERTY_NAME, PROVIDER, SCHEMA, SCHEMA2, TABLE_NAME}
 import org.apache.spark.sql.AnalysisException
 import org.apache.spark.sql.catalyst.TableIdentifier
 import org.apache.spark.sql.catalyst.analysis.TableAlreadyExistsException
@@ -800,7 +803,8 @@ private[spark] class HiveExternalCatalog(conf: SparkConf, hadoopConf: Configurat
       db: String,
       table: String,
       stats: Option[CatalogStatistics]): Unit = withClient {
-    requireTableExists(db, table)
+    // getRawHiveTable throws NoSuchTableException itself; a separate existence check would be
+    // one more metastore round trip on every statistics update.
     val rawHiveTable = client.getRawHiveTable(db, table)
     val oldProps = rawHiveTable.hiveTableProps().filterNot(_._1.startsWith(STATISTICS_PREFIX))
     val newProps =
@@ -810,7 +814,11 @@ private[spark] class HiveExternalCatalog(conf: SparkConf, hadoopConf: Configurat
         oldProps
       }
 
-    client.alterTableProps(rawHiveTable, newProps)
+    // Only Spark's statistics properties change here. A caller that has just measured the table
+    // (Cadence's write-time statistics) can skip the metastore's own basic-stats recompute, which
+    // is a listing of the table; every other caller keeps the metastore's default behavior.
+    client.alterTableProps(rawHiveTable, newProps,
+      skipMetastoreStatsUpdate = ExternalCatalogUtils.isMetastoreStatsUpdateSkipped)
   }
 
   override def getTable(db: String, table: String): CatalogTable = withClient {
@@ -1222,6 +1230,10 @@ private[spark] class HiveExternalCatalog(conf: SparkConf, hadoopConf: Configurat
         statsProperties += (STATISTICS_COL_STATS_PREFIX + k -> v)
       }
     }
+    stats.columnGroupNdv.foreach { case (cols, ndv) =>
+      statsProperties += (STATISTICS_COL_GROUP_NDV_PREFIX + encodeColumnGroup(cols) ->
+        ndv.toString)
+    }
 
     statsProperties.toMap
   }
@@ -1252,10 +1264,26 @@ private[spark] class HiveExternalCatalog(conf: SparkConf, hadoopConf: Configurat
         }
       }
 
+      // Column-group NDVs are optional hints: a malformed entry (hand-edited, or written by
+      // another tool) is skipped rather than failing every read of the table.
+      val columnGroupNdv = statsProps.toSeq.flatMap {
+        case (k, v) if k.startsWith(STATISTICS_COL_GROUP_NDV_PREFIX) =>
+          val parsed = Try {
+            decodeColumnGroup(k.drop(STATISTICS_COL_GROUP_NDV_PREFIX.length)) -> BigInt(v.trim)
+          }.toOption.filter { case (cols, ndv) => cols.size > 1 && ndv > 0 }
+          if (parsed.isEmpty) {
+            logWarning(log"Ignoring malformed column group statistics property " +
+              log"${MDC(PROPERTY_NAME, k)} of table ${MDC(TABLE_NAME, table)}")
+          }
+          parsed
+        case _ => None
+      }.toMap
+
       Some(CatalogStatistics(
         sizeInBytes = BigInt(statsProps(STATISTICS_TOTAL_SIZE)),
         rowCount = statsProps.get(STATISTICS_NUM_ROWS).map(BigInt(_)),
-        colStats = colStats.toMap))
+        colStats = colStats.toMap,
+        columnGroupNdv = columnGroupNdv))
     }
   }
 
@@ -1464,6 +1492,15 @@ object HiveExternalCatalog {
   val STATISTICS_TOTAL_SIZE = STATISTICS_PREFIX + "totalSize"
   val STATISTICS_NUM_ROWS = STATISTICS_PREFIX + "numRows"
   val STATISTICS_COL_STATS_PREFIX = STATISTICS_PREFIX + "colStats."
+  // (POC) "spark.sql.statistics.colGroupNdv.<col1>,<col2>,..." -> joint NDV of that column group.
+  val STATISTICS_COL_GROUP_NDV_PREFIX = STATISTICS_PREFIX + "colGroupNdv."
+
+  /** A column group as a property-key suffix: URL-encoded column names joined by ','. */
+  private[hive] def encodeColumnGroup(cols: Seq[String]): String =
+    cols.map(c => URLEncoder.encode(c, StandardCharsets.UTF_8)).mkString(",")
+
+  private[hive] def decodeColumnGroup(key: String): Seq[String] =
+    key.split(",", -1).toSeq.map(c => URLDecoder.decode(c, StandardCharsets.UTF_8))
 
   val TABLE_PARTITION_PROVIDER = SPARK_SQL_PREFIX + "partitionProvider"
   val TABLE_PARTITION_PROVIDER_CATALOG = "catalog"

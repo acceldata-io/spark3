@@ -21,11 +21,12 @@ import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 
 import org.apache.spark.internal.Logging
-import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeMap, AttributeReference, Expression, ExpressionSet}
+import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeMap, AttributeReference, AttributeSet, Expression, ExpressionSet}
 import org.apache.spark.sql.catalyst.planning.ExtractEquiJoinKeys
 import org.apache.spark.sql.catalyst.plans._
-import org.apache.spark.sql.catalyst.plans.logical.{ColumnStat, Histogram, Join, Statistics}
+import org.apache.spark.sql.catalyst.plans.logical.{ColumnStat, Histogram, Join, LogicalPlan, Statistics}
 import org.apache.spark.sql.catalyst.plans.logical.statsEstimation.EstimationUtils._
+import org.apache.spark.sql.internal.SQLConf
 
 
 case class JoinEstimation(join: Join) extends Logging {
@@ -61,8 +62,10 @@ case class JoinEstimation(join: Join) extends Logging {
       val joinKeyPairs = extractJoinKeysWithColStats(leftKeys, rightKeys)
       val leftSideUniqueness = left.distinctKeys.exists(_.subsetOf(ExpressionSet(leftKeys)))
       val rightSideUniqueness = right.distinctKeys.exists(_.subsetOf(ExpressionSet(rightKeys)))
-      val (numInnerJoinedRows, keyStatsAfterJoin) =
+      val (perKeyRows, keyStatsAfterJoin) =
         computeCardinalityAndStats(joinKeyPairs, leftSideUniqueness, rightSideUniqueness)
+      val numInnerJoinedRows = columnGroupCardinality(leftKeys, rightKeys)
+        .map(_.min(perKeyRows)).getOrElse(perKeyRows)
 
       // 2. Estimate the number of output rows
       val leftRows = leftStats.rowCount.get
@@ -223,6 +226,68 @@ case class JoinEstimation(join: Join) extends Logging {
     (joinCard, AttributeMap(keyStatsAfterJoin))
   }
 
+  /**
+   * (POC) Cardinality of a multi-column equi-join from the joint NDV of its key tuple:
+   * T(A IJ B) = T(A) * T(B) / max(V(A.keys), V(B.keys)), the single-key containment formula
+   * applied to the tuple. Spark's default takes the most selective single key, which treats a
+   * composite key such as (item, ticket) as if its columns were fully correlated and can
+   * overestimate a primary-key join by orders of magnitude.
+   *
+   * Applies only when at least one side's key tuple is covered by a column group with a known
+   * joint NDV (see [[keyTupleNdv]]); the other side then uses its largest single-key NDV, a lower
+   * bound of its tuple NDV, so the result errs high. Returns None when no group applies, and the
+   * caller never lets this raise the estimate.
+   */
+  private def columnGroupCardinality(
+      leftKeys: Seq[Expression],
+      rightKeys: Seq[Expression]): Option[BigInt] = {
+    if (leftKeys.size < 2 || !SQLConf.get.cboJoinColumnGroupNdvEnabled) return None
+    val lAttrs = leftKeys.collect { case a: Attribute => a }
+    val rAttrs = rightKeys.collect { case a: Attribute => a }
+    if (lAttrs.size != leftKeys.size || rAttrs.size != rightKeys.size) return None
+    val (lNdv, lKnown) = keyTupleNdv(join.left, lAttrs, leftStats)
+    val (rNdv, rKnown) = keyTupleNdv(join.right, rAttrs, rightStats)
+    val denominator = lNdv.max(rNdv)
+    if ((!lKnown && !rKnown) || denominator <= 0) {
+      None
+    } else {
+      val rows = BigDecimal(leftStats.rowCount.get * rightStats.rowCount.get) /
+        BigDecimal(denominator)
+      Some(ceil(rows))
+    }
+  }
+
+  /**
+   * NDV of the key tuple on one side of a join, and whether it came from a column group.
+   *
+   * Known: a base relation under `plan` has a column group whose attributes are all among the
+   * keys. Its NDV is scaled up by the NDVs of any extra keys (independence for those only), then
+   * capped at the side's estimated row count, since filters below the join can only remove
+   * distinct tuples. With several matching groups the largest one wins.
+   *
+   * Unknown: the largest single-key NDV (or the row count if no key has one).
+   */
+  private def keyTupleNdv(
+      plan: LogicalPlan,
+      keys: Seq[Attribute],
+      stats: Statistics): (BigInt, Boolean) = {
+    val rows = stats.rowCount.get
+    def keyNdv(a: Attribute): Option[BigInt] =
+      stats.attributeStats.get(a).flatMap(_.distinctCount)
+    val keySet = AttributeSet(keys)
+    val groups = plan.collectLeaves().flatMap(_.stats.columnGroupNdv)
+      .filter { case (g, _) => g.nonEmpty && g.subsetOf(keySet) }
+    if (groups.isEmpty) {
+      val perKey = keys.flatMap(keyNdv)
+      (if (perKey.isEmpty) rows else perKey.max.min(rows), false)
+    } else {
+      val (group, ndv) = groups.maxBy(_._1.size)
+      val extra = keys.filterNot(group.contains)
+        .map(a => keyNdv(a).getOrElse(rows)).foldLeft(BigInt(1))(_ * _)
+      ((ndv * extra).min(rows), true)
+    }
+  }
+
   /** Returns join cardinality and the column stat for this pair of join keys. */
   private def computeByNdv(
       leftKey: AttributeReference,
@@ -320,7 +385,7 @@ case class JoinEstimation(join: Join) extends Logging {
         } else {
           rightRows
         }
-        val newColStat = oldColStat.updateCountStats(oldNumRows, outputRows)
+        val newColStat = oldColStat.updateCountStats(oldNumRows, outputRows, independent = true)
         // TODO: support nullCount updates for specific outer joins
         outputAttrStats += a -> newColStat
       }

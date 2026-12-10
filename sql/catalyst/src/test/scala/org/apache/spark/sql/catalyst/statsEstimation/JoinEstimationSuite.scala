@@ -21,15 +21,16 @@ import java.sql.{Date, Timestamp}
 
 import scala.collection.mutable
 
-import org.apache.spark.sql.catalyst.expressions.{And, Attribute, AttributeMap, AttributeReference, EqualTo}
+import org.apache.spark.sql.catalyst.expressions.{And, Attribute, AttributeMap, AttributeReference, AttributeSet, EqualTo}
 import org.apache.spark.sql.catalyst.plans._
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.plans.logical.statsEstimation.EstimationUtils._
 import org.apache.spark.sql.catalyst.util.DateTimeUtils
+import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.types.{DateType, TimestampType, _}
 
 
-class JoinEstimationSuite extends StatsEstimationTestBase {
+class JoinEstimationSuite extends StatsEstimationTestBase with SQLHelper {
 
   /** Set up tables and its columns for testing */
   private val columnInfo: AttributeMap[ColumnStat] = AttributeMap(Seq(
@@ -572,5 +573,51 @@ class JoinEstimationSuite extends StatsEstimationTestBase {
       Some(EqualTo(nameToAttr("key-2-4"), nameToAttr("key-2-3"))), JoinHint.NONE)
 
     assert(join.stats == Statistics(sizeInBytes = 100))
+  }
+  test("composite join key: joint NDV of a column group replaces the most selective key") {
+    def intStat(ndv: Long, max: Int): ColumnStat = ColumnStat(distinctCount = Some(ndv),
+      min = Some(1), max = Some(max), nullCount = Some(0), avgLen = Some(4), maxLen = Some(4))
+    val fItem = attr("f_item")
+    val fTicket = attr("f_ticket")
+    val rItem = attr("r_item")
+    val rTicket = attr("r_ticket")
+    // A fact with a composite primary key (item, ticket) and returns referencing it: every
+    // return row matches exactly one fact row, so the true join size is 100.
+    def fact(groups: Seq[(AttributeSet, BigInt)]): StatsTestPlan = StatsTestPlan(
+      outputList = Seq(fItem, fTicket), rowCount = 1000,
+      attributeStats = AttributeMap(Seq(fItem -> intStat(10, 10), fTicket -> intStat(100, 100))),
+      columnGroupNdv = groups)
+    def returns(groups: Seq[(AttributeSet, BigInt)]): StatsTestPlan = StatsTestPlan(
+      outputList = Seq(rItem, rTicket), rowCount = 100,
+      attributeStats = AttributeMap(Seq(rItem -> intStat(10, 10), rTicket -> intStat(50, 100))),
+      columnGroupNdv = groups)
+    def joinRows(f: LogicalPlan, r: LogicalPlan): BigInt = {
+      val cond = And(EqualTo(fItem, rItem), EqualTo(fTicket, rTicket))
+      Join(f, r, Inner, Some(cond), JoinHint.NONE).stats.rowCount.get
+    }
+    val factGroup = Seq(AttributeSet(Seq(fItem, fTicket)) -> BigInt(1000))
+    val returnsGroup = Seq(AttributeSet(Seq(rItem, rTicket)) -> BigInt(100))
+
+    withSQLConf(SQLConf.CBO_JOIN_COLUMN_GROUP_NDV_ENABLED.key -> "true") {
+      // Without groups: the most selective single key, 1000 * 100 / 100.
+      assert(joinRows(fact(Nil), returns(Nil)) == 1000)
+      // Both sides known: 1000 * 100 / max(1000, 100).
+      assert(joinRows(fact(factGroup), returns(returnsGroup)) == 100)
+      // One side known; the other uses its largest single-key NDV (50): 1000 * 100 / 1000.
+      assert(joinRows(fact(factGroup), returns(Nil)) == 100)
+      // An operator between the relation and the join does not hide the group.
+      val projected = Project(Seq(fItem, fTicket), fact(factGroup))
+      assert(joinRows(projected, returns(returnsGroup)) == 100)
+      // A group covering only some keys is scaled by the other keys' NDVs, capped at the row
+      // count: min(100 * 10, 1000) = 1000, so 1000 * 100 / 1000.
+      val partial = Seq(AttributeSet(Seq(fTicket)) -> BigInt(100))
+      assert(joinRows(fact(partial), returns(Nil)) == 100)
+      // Never raises the estimate above the single-key one.
+      val tiny = Seq(AttributeSet(Seq(fItem, fTicket)) -> BigInt(5))
+      val tinyR = Seq(AttributeSet(Seq(rItem, rTicket)) -> BigInt(5))
+      assert(joinRows(fact(tiny), returns(tinyR)) == 1000)
+    }
+    // Off by default: the most selective single key.
+    assert(joinRows(fact(factGroup), returns(returnsGroup)) == 1000)
   }
 }

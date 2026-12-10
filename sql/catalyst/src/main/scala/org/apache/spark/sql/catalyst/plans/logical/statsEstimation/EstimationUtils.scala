@@ -21,7 +21,10 @@ import scala.collection.mutable.ArrayBuffer
 import scala.math.BigDecimal.RoundingMode
 
 import org.apache.spark.sql.catalyst.expressions.{Alias, Attribute, AttributeMap, EmptyRow, Expression}
+import org.apache.spark.sql.catalyst.expressions.objects.StaticInvoke
 import org.apache.spark.sql.catalyst.plans.logical._
+import org.apache.spark.sql.catalyst.util.CharVarcharCodegenUtils
+import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.types.{DecimalType, _}
 
 object EstimationUtils {
@@ -69,12 +72,81 @@ object EstimationUtils {
     }
   }
 
+  /**
+   * (POC) Expected number of distinct values left when `newNumRows` of `oldNumRows` rows
+   * survive an operation that is independent of the column: d * (1 - (1 - n'/n)^(n/d)), i.e.
+   * each of the d values, carried by n/d rows on average, survives unless all its rows are
+   * removed. Unlike linear scaling (d * n'/n) it keeps low-cardinality columns intact (201
+   * stores stay ~201 after keeping 18% of the rows) and reduces to linear scaling for unique
+   * columns (n/d = 1).
+   */
+  def scaleNdvBySampling(oldNumRows: BigInt, newNumRows: BigInt, ndv: BigInt): BigInt = {
+    if (newNumRows >= oldNumRows || ndv <= 1 || oldNumRows <= 0) {
+      ndv
+    } else if (newNumRows <= 0) {
+      BigInt(0)
+    } else {
+      val n = oldNumRows.toDouble
+      val d = ndv.toDouble
+      val keep = newNumRows.toDouble / n
+      val expected = d * -math.expm1((n / d) * math.log1p(-keep))
+      if (expected.isNaN || expected.isInfinite) {
+        // Row counts beyond Double range: fall back to linear scaling.
+        ceil(BigDecimal(ndv) * BigDecimal(newNumRows) / BigDecimal(oldNumRows)).min(ndv)
+      } else {
+        BigDecimal(math.ceil(expected)).toBigInt.max(BigInt(1)).min(ndv).min(newNumRows)
+      }
+    }
+  }
+
+  /**
+   * Scales a column's distinct count after the row count changes from `oldNumRows` to
+   * `newNumRows`. A column the operation does not reference (`independent`: not in the filter
+   * condition, not a join key) uses sampling scaling when enabled; others keep the linear rule.
+   */
+  def updateNdv(
+      oldNumRows: BigInt,
+      newNumRows: BigInt,
+      original: Option[BigInt],
+      updated: Option[BigInt],
+      independent: Boolean): Option[BigInt] = {
+    if (independent && SQLConf.get.cboNdvSamplingScalingEnabled && original.isDefined &&
+        updated == original && newNumRows < oldNumRows) {
+      Some(scaleNdvBySampling(oldNumRows, newNumRows, original.get))
+    } else {
+      updateStat(oldNumRows, newNumRows, original, updated)
+    }
+  }
+
   def ceil(bigDecimal: BigDecimal): BigInt = bigDecimal.setScale(0, RoundingMode.CEILING).toBigInt
 
   /** Get column stats for output attributes. */
   def getOutputMap(inputMap: AttributeMap[ColumnStat], output: Seq[Attribute])
     : AttributeMap[ColumnStat] = {
     AttributeMap(output.flatMap(a => inputMap.get(a).map(a -> _)))
+  }
+
+  /**
+   * Matches a `CHAR(n)` column read through Spark's read-side padding,
+   * `readSidePadding(col, n)`, and returns the column. Padding only appends trailing spaces up
+   * to `n`, so the padded value has the same null count and NDV as the column, and a comparison
+   * of it with a literal (which Spark pads to the same length) selects the same rows the column's
+   * statistics describe. Without this, every filter on a `CHAR` column is an unsupported
+   * expression to the estimator and keeps 100% of the rows.
+   */
+  object CharPaddedColumn {
+    def unapply(e: Expression): Option[Attribute] = e match {
+      case s: StaticInvoke
+          if s.staticObject == classOf[CharVarcharCodegenUtils] &&
+            s.functionName == "readSidePadding" =>
+        s.arguments.headOption.collect { case a: Attribute => a }
+      case _ => None
+    }
+  }
+
+  /** `condition` with `CHAR` read-side padding over columns removed, for estimation only. */
+  def stripCharPadding(condition: Expression): Expression = condition.transformUp {
+    case CharPaddedColumn(attr) => attr
   }
 
   /**
@@ -86,6 +158,9 @@ object EstimationUtils {
       rowCount: BigInt): Seq[(Attribute, ColumnStat)] = {
     expressions.collect {
       case alias @ Alias(attr: Attribute, _) if attributeStats.contains(attr) =>
+        alias.toAttribute -> attributeStats(attr)
+      case alias @ Alias(CharPaddedColumn(attr), _)
+          if SQLConf.get.cboCharPaddingEstimationEnabled && attributeStats.contains(attr) =>
         alias.toAttribute -> attributeStats(attr)
       case alias @ Alias(expr: Expression, _) if expr.foldable && expr.deterministic =>
         val value = expr.eval(EmptyRow)

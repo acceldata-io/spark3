@@ -25,6 +25,7 @@ import org.apache.spark.sql.catalyst.expressions._
 import org.apache.spark.sql.catalyst.expressions.Literal.{FalseLiteral, TrueLiteral}
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.plans.logical.statsEstimation.EstimationUtils._
+import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.types._
 
 case class FilterEstimation(plan: Filter) extends Logging {
@@ -55,7 +56,7 @@ case class FilterEstimation(plan: Filter) extends Logging {
       AttributeMap[ColumnStat](Nil)
     } else {
       colStatsMap.outputColumnStats(rowsBeforeFilter = childStats.rowCount.get,
-        rowsAfterFilter = filteredRowCount)
+        rowsAfterFilter = filteredRowCount, filtered = plan.condition.references)
     }
     val filteredSizeInBytes: BigInt = getOutputSize(plan.output, filteredRowCount, newColStats)
 
@@ -131,7 +132,12 @@ case class FilterEstimation(plan: Filter) extends Logging {
    *         It returns None if the condition is not supported.
    */
   def calculateSingleCondition(condition: Expression, update: Boolean): Option[Double] = {
-    condition match {
+    val cond = if (SQLConf.get.cboCharPaddingEstimationEnabled) {
+      stripCharPadding(condition)
+    } else {
+      condition
+    }
+    cond match {
       case l: Literal =>
         evaluateLiteral(l)
 
@@ -202,12 +208,50 @@ case class FilterEstimation(plan: Filter) extends Logging {
       case op @ GreaterThanOrEqual(attrLeft: Attribute, attrRight: Attribute) =>
         evaluateBinaryForTwoColumns(op, attrLeft, attrRight, update)
 
+      case d: DynamicPruningSubquery if SQLConf.get.cboDppSelectivityEnabled =>
+        evaluateDynamicPruning(d, update)
+
       case _ =>
         // TODO: it's difficult to support string operators without advanced statistics.
         // Hence, these string operators Like(_, _) | Contains(_, _) | StartsWith(_, _)
         // | EndsWith(_, _) are not supported yet
         logDebug("[CBO] Unsupported filter condition: " + condition)
         None
+    }
+  }
+
+  /**
+   * (POC) Selectivity of a dynamic partition pruning filter: the scan keeps the partitions whose
+   * key appears in the filtered build side, so with keys spread evenly over partitions the
+   * fraction kept is min(1, V(build key) / V(pruning key)). The pruning key's NDV is updated, so
+   * the join above (which applies the same keys) does not reduce the rows a second time.
+   * Unknown NDVs give None (selectivity 1, as before).
+   */
+  def evaluateDynamicPruning(d: DynamicPruningSubquery, update: Boolean): Option[Double] = {
+    // A filter that may only reuse a broadcast is dropped at planning when the build side is
+    // not broadcast; then nothing is pruned and the estimate must not assume otherwise.
+    val conf = SQLConf.get
+    val threshold = conf.autoBroadcastJoinThreshold
+    if (d.onlyInBroadcast &&
+        (threshold < 0 || d.buildQuery.stats.sizeInBytes > BigInt(threshold))) {
+      return None
+    }
+    val buildKey = d.broadcastKeyIndices.headOption.flatMap(d.buildKeys.lift)
+    (d.pruningKey, buildKey) match {
+      case (key: Attribute, Some(bk: Attribute)) if colStatsMap.hasDistinctCount(key) =>
+        val keyStat = colStatsMap(key)
+        val ndv = keyStat.distinctCount.get
+        val buildStats = d.buildQuery.stats
+        val buildNdv = buildStats.attributeStats.get(bk).flatMap(_.distinctCount)
+          .orElse(buildStats.rowCount)
+        buildNdv.filter(_ => ndv > 0).map { bn =>
+          val newNdv = bn.min(ndv)
+          if (update) {
+            colStatsMap.update(key, keyStat.copy(distinctCount = Some(newNdv)))
+          }
+          (BigDecimal(newNdv) / BigDecimal(ndv)).toDouble
+        }
+      case _ => None
     }
   }
 
@@ -916,11 +960,14 @@ case class ColumnStatsMap(originalMap: AttributeMap[ColumnStat]) {
    * Collects updated column stats; scales down column count stats if the
    * number of rows decreases after this Filter operator.
    */
-  def outputColumnStats(rowsBeforeFilter: BigInt, rowsAfterFilter: BigInt)
-    : AttributeMap[ColumnStat] = {
+  def outputColumnStats(
+      rowsBeforeFilter: BigInt,
+      rowsAfterFilter: BigInt,
+      filtered: AttributeSet = AttributeSet.empty): AttributeMap[ColumnStat] = {
     val newColumnStats = originalMap.map { case (attr, oriColStat) =>
       attr -> oriColStat.updateCountStats(
-        rowsBeforeFilter, rowsAfterFilter, updatedMap.get(attr.exprId).map(_._2))
+        rowsBeforeFilter, rowsAfterFilter, updatedMap.get(attr.exprId).map(_._2),
+        independent = !filtered.contains(attr))
     }
     AttributeMap(newColumnStats)
   }

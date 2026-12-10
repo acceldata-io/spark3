@@ -35,6 +35,7 @@ import org.apache.spark.sql.errors.QueryExecutionErrors
 import org.apache.spark.sql.execution.SparkPlan
 import org.apache.spark.sql.execution.command.CommandUtils
 import org.apache.spark.sql.execution.datasources.{FileFormat, V1WriteCommand, V1WritesUtils}
+import org.apache.spark.sql.execution.datasources.cadence.{CadenceHooks, CadenceWriteOp, CadenceWriteTarget}
 import org.apache.spark.sql.hive.client.HiveClientImpl
 
 
@@ -113,7 +114,7 @@ case class InsertIntoHiveTable(
     CommandUtils.uncacheTableOrView(sparkSession, table.identifier)
     sparkSession.sessionState.catalog.refreshTable(table.identifier)
 
-    CommandUtils.updateTableStats(sparkSession, table)
+    CadenceHooks.updateTableStatsAfterWrite(sparkSession, table)
 
     // It would be nice to just return the childRdd unchanged so insert operations could be chained,
     // however for now we return an empty list to simplify compatibility checks with hive, which
@@ -132,6 +133,19 @@ case class InsertIntoHiveTable(
     val numDynamicPartitions = partition.values.count(_.isEmpty)
     val partitionSpec = getPartitionSpec(partition)
 
+    // POC classification of the write for Cadence's table-level incremental merge (design
+    // section 7.1): appends always merge safely; overwriting the whole (unpartitioned) table
+    // always replaces safely; overwriting one or more partitions can't be merged or replaced
+    // correctly without partition-granular statistics, so it is left to CadenceHooks to
+    // invalidate.
+    val cadenceWriteOp = if (!overwrite) {
+      CadenceWriteOp.Append
+    } else if (partition.isEmpty) {
+      CadenceWriteOp.OverwriteTable
+    } else {
+      CadenceWriteOp.OverwritePartial
+    }
+
     val writtenParts = saveAsHiveFile(
       sparkSession = sparkSession,
       plan = child,
@@ -140,7 +154,11 @@ case class InsertIntoHiveTable(
       outputLocation = tmpLocation.toString,
       partitionAttributes = partitionColumns,
       bucketSpec = bucketSpec,
-      options = options)
+      options = options,
+      // Static partition values never reach the writer for Hive tables; pass them so their
+      // columns still get statistics.
+      cadenceTarget = Some(CadenceWriteTarget(table, cadenceWriteOp,
+        partition.collect { case (k, Some(v)) => k -> v })))
 
     if (partition.nonEmpty) {
       if (numDynamicPartitions > 0) {

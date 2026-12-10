@@ -3589,6 +3589,156 @@ object SQLConf {
       .booleanConf
       .createWithDefault(false)
 
+  val CADENCE_STATS_ENABLED =
+    buildConf("spark.sql.cadence.enabled")
+      .doc("Master switch for Cadence write-time statistics collection. When enabled, " +
+        "V1 insert commands collect row count, null count, min/max and NDV sketches while " +
+        "writing, and incrementally merge them into a small sidecar store, mirroring the " +
+        "scalar statistics into the catalog. When disabled every write path is byte-for-byte " +
+        "unchanged from stock Spark.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CADENCE_STATS_STORE_ROOT =
+    buildConf("spark.sql.cadence.store.root")
+      .doc("Root directory for the Cadence statistics sidecar store. Any scheme " +
+        "supported by Hadoop's FileSystem API works, e.g. hdfs:///..., s3a://.... Every " +
+        "driver writing to the same tables must use the same root on a shared file system, " +
+        "and every user writing them needs write access to it. When empty, a directory named " +
+        "_cadence_stats under spark.sql.warehouse.dir is used.")
+      .version("4.1.0")
+      .stringConf
+      .createWithDefault("")
+
+  val CADENCE_STATS_MAX_COLUMNS =
+    buildConf("spark.sql.cadence.writeStats.maxColumns")
+      .doc("Maximum number of columns, in schema order, for which Cadence collects " +
+        "column-level statistics (null count, min/max, NDV sketch) at write time.")
+      .version("4.1.0")
+      .intConf
+      .checkValue(_ >= 0, "must be non-negative")
+      .createWithDefault(32)
+
+  val CADENCE_STATS_COLUMNS =
+    buildConf("spark.sql.cadence.writeStats.columns")
+      .doc("Comma-separated column names to collect column-level statistics for at write " +
+        "time, case-insensitive. When empty, the first " +
+        "spark.sql.cadence.writeStats.maxColumns supported columns are used. A stand-in for " +
+        "usage-based column selection until workload telemetry exists.")
+      .version("4.1.0")
+      .stringConf
+      .createWithDefault("")
+
+  val CADENCE_STATS_COLUMN_GROUPS =
+    buildConf("spark.sql.cadence.writeStats.columnGroups")
+      .doc("Comma-separated column groups to collect a joint NDV for at write time, each " +
+        "written as column names joined by '+', case-insensitive (for example " +
+        "'ss_item_sk+ss_ticket_number'). A group applies to every written table that has all " +
+        "of its columns. Join estimation uses the joint NDV for multi-column join keys; see " +
+        "spark.sql.cbo.joinColumnGroupNdv.enabled.")
+      .version("4.1.0")
+      .stringConf
+      .createWithDefault("")
+
+  val CBO_JOIN_COLUMN_GROUP_NDV_ENABLED =
+    buildConf("spark.sql.cbo.joinColumnGroupNdv.enabled")
+      .doc("When a multi-column equi-join's keys on one side match a column group with a " +
+        "known joint NDV, estimate the join as T(L) * T(R) / max(V(L.keys), V(R.keys)) instead " +
+        "of using only the most selective single key. Never raises the estimate.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CBO_AGG_COLUMN_GROUP_NDV_ENABLED =
+    buildConf("spark.sql.cbo.aggColumnGroupNdv.enabled")
+      .doc("When an aggregate's grouping columns contain a column group with a known " +
+        "joint NDV, estimate the output rows from that joint NDV instead of the product of the " +
+        "single-column NDVs. Never raises the estimate.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CBO_NDV_SAMPLING_SCALING_ENABLED =
+    buildConf("spark.sql.cbo.ndvSamplingScaling.enabled")
+      .doc("When a filter or join reduces the row count, scale the NDV of the other " +
+        "columns with the expected-distinct-values formula d * (1 - (1 - n'/n)^(n/d)) instead " +
+        "of linearly (d * n'/n). The linear rule collapses low-cardinality columns, e.g. 201 " +
+        "stores become 37 after a one-year date filter, which underestimates aggregates.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CBO_DPP_SELECTIVITY_ENABLED =
+    buildConf("spark.sql.cbo.dppSelectivity.enabled")
+      .doc("Estimate a dynamic partition pruning filter's selectivity as the build key's " +
+        "NDV in the filtered build side over the pruning key's NDV, instead of treating it as " +
+        "unknown (selectivity 1). Without it, fact scans pruned through a dimension filter are " +
+        "estimated at full table size.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CBO_BROADCAST_BUILD_COST_ENABLED =
+    buildConf("spark.sql.cbo.broadcastBuildCost.enabled")
+      .doc("With CBO, do not broadcast a build side that contains a shuffle boundary " +
+        "(aggregate, window, join) when the build would delay the probe side's scans and a " +
+        "shuffled join is estimated to finish sooner. A broadcast's build must complete before " +
+        "the probe pipeline starts, so the build's scans and the probe's scans run one after " +
+        "the other; a shuffled join runs them concurrently.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CBO_BROADCAST_BUILD_COST_MIN_ROWS =
+    buildConf("spark.sql.cbo.broadcastBuildCost.minRows")
+      .doc("Minimum estimated serialized scan rows (the smaller of the build side's and " +
+        "the delayed probe side's scan rows) before the broadcast build-cost check applies.")
+      .version("4.1.0")
+      .longConf
+      .checkValue(_ >= 0, "must be non-negative")
+      .createWithDefault(10000000L)
+
+  val CBO_BROADCAST_BUILD_COST_SHUFFLE_WEIGHT =
+    buildConf("spark.sql.cbo.broadcastBuildCost.shuffleWeight")
+      .doc("Cost of shuffling one row relative to scanning one row, used to compare a " +
+        "broadcast join's serialized scans with a shuffled join's extra exchanges.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(_ > 0, "must be positive")
+      .createWithDefault(2.0)
+
+  val CADENCE_STATS_NDV_LG_K =
+    buildConf("spark.sql.cadence.writeStats.ndv.lgK")
+      .doc("log2 of the nominal number of entries in the Theta sketch Cadence uses for " +
+        "NDV estimation. Higher values are more accurate and more expensive.")
+      .version("4.1.0")
+      .intConf
+      .checkValue(v => v >= 4 && v <= 26, "must be between 4 and 26")
+      .createWithDefault(12)
+
+  val CADENCE_STATS_MAX_TASK_SKETCH_BYTES =
+    buildConf("spark.sql.cadence.writeStats.maxTaskSketchBytes")
+      .doc("Upper bound on the size of the NDV sketches one write task returns to the " +
+        "driver. Task results count against spark.driver.maxResultSize, so without a bound a " +
+        "write with many tasks and tracked columns could fail. Over the bound, a task's sketches " +
+        "are re-encoded with fewer entries: the write's NDV estimates get less accurate, the " +
+        "write itself is unaffected.")
+      .version("4.1.0")
+      .bytesConf(ByteUnit.BYTE)
+      .checkValue(_ >= 16 * 1024, "must be at least 16k")
+      .createWithDefaultString("256k")
+
+  val CBO_CHAR_PADDING_ESTIMATION_ENABLED =
+    buildConf("spark.sql.cbo.charPaddingEstimation.enabled")
+      .doc("Estimate filters and projections over CHAR columns as if on the underlying " +
+        "column. Spark reads CHAR(n) values through readSidePadding(col, n), which hides the " +
+        "column from filter estimation (selectivity 1) and drops its statistics above a " +
+        "projection. Padding only appends trailing spaces, so the column's statistics apply.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
   val UPDATE_PART_STATS_IN_ANALYZE_TABLE_ENABLED =
     buildConf("spark.sql.statistics.updatePartitionStatsInAnalyzeTable.enabled")
       .doc("When this config is enabled, Spark will also update partition statistics in analyze " +
@@ -7376,6 +7526,48 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
   def planStatsEnabled: Boolean = getConf(SQLConf.PLAN_STATS_ENABLED)
 
   def autoSizeUpdateEnabled: Boolean = getConf(SQLConf.AUTO_SIZE_UPDATE_ENABLED)
+
+  def cadenceStatsEnabled: Boolean = getConf(SQLConf.CADENCE_STATS_ENABLED)
+
+  def cadenceStatsStoreRoot: String = {
+    val root = getConf(SQLConf.CADENCE_STATS_STORE_ROOT)
+    if (root.nonEmpty) root else s"${warehousePath.stripSuffix("/")}/_cadence_stats"
+  }
+
+  def cadenceStatsMaxColumns: Int = getConf(SQLConf.CADENCE_STATS_MAX_COLUMNS)
+
+  def cadenceStatsNdvLgK: Int = getConf(SQLConf.CADENCE_STATS_NDV_LG_K)
+
+  def cadenceStatsMaxTaskSketchBytes: Long = getConf(SQLConf.CADENCE_STATS_MAX_TASK_SKETCH_BYTES)
+
+  def cboCharPaddingEstimationEnabled: Boolean =
+    getConf(SQLConf.CBO_CHAR_PADDING_ESTIMATION_ENABLED)
+
+  def cadenceStatsColumns: Set[String] = getConf(SQLConf.CADENCE_STATS_COLUMNS)
+    .split(",").map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty).toSet
+
+  /** Column groups as lower-cased column-name lists; groups of fewer than two are ignored. */
+  def cadenceStatsColumnGroups: Seq[Seq[String]] = getConf(SQLConf.CADENCE_STATS_COLUMN_GROUPS)
+    .split(",").toSeq
+    .map(_.split("\\+").toSeq.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty))
+    .map(_.distinct).filter(_.size >= 2)
+    // A group is a set: keep the first spelling of each.
+    .groupBy(_.toSet).values.map(_.head).toSeq.sortBy(_.mkString("+"))
+
+  def cboJoinColumnGroupNdvEnabled: Boolean = getConf(SQLConf.CBO_JOIN_COLUMN_GROUP_NDV_ENABLED)
+
+  def cboAggColumnGroupNdvEnabled: Boolean = getConf(SQLConf.CBO_AGG_COLUMN_GROUP_NDV_ENABLED)
+
+  def cboNdvSamplingScalingEnabled: Boolean = getConf(SQLConf.CBO_NDV_SAMPLING_SCALING_ENABLED)
+
+  def cboDppSelectivityEnabled: Boolean = getConf(SQLConf.CBO_DPP_SELECTIVITY_ENABLED)
+
+  def cboBroadcastBuildCostEnabled: Boolean = getConf(SQLConf.CBO_BROADCAST_BUILD_COST_ENABLED)
+
+  def cboBroadcastBuildCostMinRows: Long = getConf(SQLConf.CBO_BROADCAST_BUILD_COST_MIN_ROWS)
+
+  def cboBroadcastBuildCostShuffleWeight: Double =
+    getConf(SQLConf.CBO_BROADCAST_BUILD_COST_SHUFFLE_WEIGHT)
 
   def updatePartStatsInAnalyzeTableEnabled: Boolean =
     getConf(SQLConf.UPDATE_PART_STATS_IN_ANALYZE_TABLE_ENABLED)

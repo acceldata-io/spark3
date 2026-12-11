@@ -107,7 +107,10 @@ object PartitionPruning extends Rule[LogicalPlan] with PredicateHelper with Join
       partScan: LogicalPlan): LogicalPlan = {
     val reuseEnabled = conf.exchangeReuseEnabled
     val index = joinKeys.indexOf(filteringKey)
-    lazy val hasBenefit = pruningHasBenefit(pruningKey, partScan, filteringKey, filteringPlan)
+    // file-level attributes prune only as well as the data is clustered on them, so the benefit
+    // estimate (which assumes partition pruning) does not apply: only reuse a broadcast for them
+    lazy val hasBenefit = !isFileLevelKey(pruningKey, partScan) && pruningHasBenefit(
+      pruningKey, partScan, filteringKey, filteringPlan)
     if (reuseEnabled || hasBenefit) {
       // insert a DynamicPruning wrapper to identify the subquery during query planning
       Filter(
@@ -123,6 +126,19 @@ object PartitionPruning extends Rule[LogicalPlan] with PredicateHelper with Join
       pruningPlan
     }
   }
+
+  /**
+   * Whether the pruning key only references attributes that a v2 scan can filter by file metadata
+   * rather than by partition values (see `SupportsRuntimeV2Filtering.fileLevelFilterAttributes`).
+   */
+  private def isFileLevelKey(pruningKey: Expression, partScan: LogicalPlan): Boolean =
+    partScan match {
+      case r @ DataSourceV2ScanRelation(_, scan: SupportsRuntimeV2Filtering, _, _, _) =>
+        val fileLevelAttrs =
+          V2ExpressionUtils.resolveRefs[Attribute](scan.fileLevelFilterAttributes, r)
+        fileLevelAttrs.nonEmpty && pruningKey.references.subsetOf(AttributeSet(fileLevelAttrs))
+      case _ => false
+    }
 
   /**
    * Given an estimated filtering ratio we assume the partition pruning has benefit if

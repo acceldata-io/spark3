@@ -22,8 +22,6 @@ import java.io.UnsupportedEncodingException;
 import java.security.PrivilegedExceptionAction;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.ServletException;
@@ -553,11 +551,15 @@ public class ThriftHttpServlet extends TServlet {
     if (queryString == null) {
       return null;
     }
-    Map<String, String[]> params = jakarta.servlet.http.HttpUtils.parseQueryString( queryString );
-    Set<String> keySet = params.keySet();
-    for (String key: keySet) {
+    org.eclipse.jetty.util.MultiMap<String> params = new org.eclipse.jetty.util.MultiMap<>();
+    org.eclipse.jetty.util.UrlEncoded.decodeTo(
+        queryString, params, java.nio.charset.StandardCharsets.UTF_8);
+    for (String key : params.keySet()) {
       if (key.equalsIgnoreCase("doAs")) {
-        return params.get(key)[0];
+        java.util.List<String> values = params.get(key);
+        if (values != null && !values.isEmpty()) {
+          return values.get(0);
+        }
       }
     }
     return null;

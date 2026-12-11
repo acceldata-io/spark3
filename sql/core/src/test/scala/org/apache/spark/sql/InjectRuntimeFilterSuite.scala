@@ -17,7 +17,7 @@
 
 package org.apache.spark.sql
 
-import org.apache.spark.sql.catalyst.expressions.{Alias, BloomFilterMightContain, Literal}
+import org.apache.spark.sql.catalyst.expressions.{Alias, BloomFilterMightContain, DynamicPruningSubquery, Literal}
 import org.apache.spark.sql.catalyst.expressions.aggregate.{AggregateExpression, BloomFilterAggregate}
 import org.apache.spark.sql.catalyst.optimizer.MergeScalarSubqueries
 import org.apache.spark.sql.catalyst.plans.logical.{Aggregate, Filter, LogicalPlan}
@@ -447,6 +447,40 @@ class InjectRuntimeFilterSuite extends QueryTest with SQLTestUtils with SharedSp
       SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "2000") {
       assertDidNotRewriteWithBloomFilter("select * from bf5part join bf2 on " +
         "bf5part.f5 = bf2.c2 where bf2.a2 = 62")
+    }
+  }
+
+  test("Runtime bloom filter join: add bloom filter on a shuffle join if the dpp filter on " +
+    "the same column is only kept for broadcast joins") {
+    val query = "select * from bf5part join bf2 on bf5part.f5 = bf2.c2 where bf2.a2 = 62"
+    withSQLConf(SQLConf.RUNTIME_BLOOM_FILTER_APPLICATION_SIDE_SCAN_SIZE_THRESHOLD.key -> "3000",
+      SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "2000",
+      SQLConf.DYNAMIC_PARTITION_PRUNING_REUSE_BROADCAST_ONLY.key -> "true") {
+      // the dpp filter is broadcast-only and the join is a shuffle join: it will be removed
+      withSQLConf(SQLConf.RUNTIME_FILTER_IGNORE_BROADCAST_ONLY_DPP.key -> "true") {
+        assertRewroteWithBloomFilter(query)
+      }
+      withSQLConf(SQLConf.RUNTIME_FILTER_IGNORE_BROADCAST_ONLY_DPP.key -> "false") {
+        assertDidNotRewriteWithBloomFilter(query)
+      }
+    }
+  }
+
+  test("Runtime bloom filter join: do not add bloom filter if the dpp filter on the same " +
+    "column runs for any join") {
+    val query = "select * from bf5part join bf2 on bf5part.f5 = bf2.c2 where bf2.a2 = 62"
+    withSQLConf(SQLConf.RUNTIME_BLOOM_FILTER_APPLICATION_SIDE_SCAN_SIZE_THRESHOLD.key -> "3000",
+      SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "2000",
+      SQLConf.DYNAMIC_PARTITION_PRUNING_REUSE_BROADCAST_ONLY.key -> "false",
+      SQLConf.DYNAMIC_PARTITION_PRUNING_FALLBACK_FILTER_RATIO.key -> "1.0",
+      SQLConf.RUNTIME_FILTER_IGNORE_BROADCAST_ONLY_DPP.key -> "true") {
+      val plan = sql(query).queryExecution.optimizedPlan
+      val dpps = plan.flatMap(_.expressions.flatMap(_.collect {
+        case d: DynamicPruningSubquery => d
+      }))
+      assert(dpps.nonEmpty && dpps.forall(!_.onlyInBroadcast),
+        s"expected a dpp filter that runs for any join:\n$plan")
+      assertDidNotRewriteWithBloomFilter(query)
     }
   }
 

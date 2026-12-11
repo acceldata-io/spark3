@@ -636,6 +636,18 @@ object SQLConf {
       .checkValue(threshold => threshold >= 0, "The threshold should be >= 0")
       .createWithDefault(10)
 
+  val RUNTIME_FILTER_IGNORE_BROADCAST_ONLY_DPP =
+    buildConf("spark.sql.optimizer.runtimeFilter.ignoreBroadcastOnlyDpp.enabled")
+      .doc("When true, a dynamic pruning filter that is only kept for broadcast joins " +
+        "(see spark.sql.optimizer.dynamicPartitionPruning.reuseBroadcastOnly) does not stop " +
+        "a runtime bloom filter from being injected on the same key of a probable shuffle " +
+        "join. Such a dynamic pruning filter is removed when the join is planned as a shuffle " +
+        "join, which would otherwise leave the join with no runtime filter. This matters when " +
+        "data sources offer non-partition columns for runtime filtering.")
+      .version("4.1.2")
+      .booleanConf
+      .createWithDefault(false)
+
   val RUNTIME_BLOOM_FILTER_ENABLED =
     buildConf("spark.sql.optimizer.runtime.bloomFilter.enabled")
       .doc("When true and if one side of a shuffle join has a selective predicate, we attempt " +

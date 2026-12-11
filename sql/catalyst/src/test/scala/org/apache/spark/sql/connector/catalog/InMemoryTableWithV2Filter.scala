@@ -71,6 +71,15 @@ class InMemoryTableWithV2Filter(
         .filter(ref => scanFields.contains(ref.fieldNames.mkString(".")))
     }
 
+    // tests can declare the filter attributes as file-level (pruned by file metadata)
+    override def fileLevelFilterAttributes(): Array[NamedReference] = {
+      if (properties.getOrDefault("file-level-filter-attributes", "false").toBoolean) {
+        filterAttributes()
+      } else {
+        Array.empty
+      }
+    }
+
     override def filter(filters: Array[Predicate]): Unit = {
       if (partitioning.length == 1 && partitioning.head.references().length == 1) {
         val ref = partitioning.head.references().head

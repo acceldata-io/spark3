@@ -46,6 +46,20 @@ public interface SupportsRuntimeV2Filtering extends Scan {
   NamedReference[] filterAttributes();
 
   /**
+   * Returns the subset of {@link #filterAttributes()} that can only prune at file granularity,
+   * e.g. using per-file column bounds, as opposed to partition values.
+   * <p>
+   * Pruning on these attributes depends on how the data is laid out, so Spark does not estimate a
+   * benefit for them: a runtime filter on a file-level attribute is used only when it can reuse
+   * the results of a broadcast, and the filtering subquery is never run separately.
+   *
+   * @since 4.1.1
+   */
+  default NamedReference[] fileLevelFilterAttributes() {
+    return new NamedReference[0];
+  }
+
+  /**
    * Filters this scan using runtime predicates.
    * <p>
    * The provided expressions must be interpreted as a set of predicates that are ANDed together.

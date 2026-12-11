@@ -1849,6 +1849,35 @@ abstract class DynamicPartitionPruningV2FilterSuite
     super.initState()
     spark.conf.set("spark.sql.catalog.testcat", classOf[InMemoryTableWithV2FilterCatalog].getName)
   }
+
+  test("file-level filter attributes only use runtime filters that reuse a broadcast") {
+    withTable("fact_file") {
+      sql("CREATE TABLE fact_file PARTITIONED BY (store_id) " +
+        "TBLPROPERTIES ('file-level-filter-attributes' = 'true') AS SELECT * FROM fact_sk")
+
+      def query(table: String): DataFrame = sql(
+        s"""
+           |SELECT f.date_id, f.store_id FROM $table f
+           |JOIN dim_store s ON f.store_id = s.store_id AND s.country = 'NL'
+         """.stripMargin)
+
+      Given("a shuffle join where running the filtering subquery separately looks beneficial")
+      withSQLConf(SQLConf.DYNAMIC_PARTITION_PRUNING_ENABLED.key -> "true",
+        SQLConf.DYNAMIC_PARTITION_PRUNING_REUSE_BROADCAST_ONLY.key -> "false",
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "-1") {
+        checkPartitionPruningPredicate(query("fact_sk"), true, false)
+        checkPartitionPruningPredicate(query("fact_file"), false, false)
+        checkAnswer(query("fact_file"), query("fact_sk"))
+      }
+
+      Given("a broadcast join")
+      withSQLConf(SQLConf.DYNAMIC_PARTITION_PRUNING_ENABLED.key -> "true",
+        SQLConf.DYNAMIC_PARTITION_PRUNING_REUSE_BROADCAST_ONLY.key -> "false") {
+        checkPartitionPruningPredicate(query("fact_file"), false, true)
+        checkAnswer(query("fact_file"), query("fact_sk"))
+      }
+    }
+  }
 }
 
 class DynamicPartitionPruningV2FilterSuiteAEOff

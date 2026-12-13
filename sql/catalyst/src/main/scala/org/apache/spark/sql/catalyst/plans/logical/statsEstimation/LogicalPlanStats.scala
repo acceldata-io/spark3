@@ -38,11 +38,12 @@ trait LogicalPlanStats { self: LogicalPlan =>
       SizeInBytesOnlyStatsPlanVisitor.visit(self)
     }
     // A previous query's stage output wins for cardinality. Column NDV stays on the estimate.
-    // LogicalQueryStage already carries this query's own runtime stats.
+    // LogicalQueryStage already carries this query's own runtime stats. Lookup is by shape,
+    // so tags lost when a later rule copies the node do not drop the observation.
     val observed = if (self.isInstanceOf[LogicalQueryStage]) {
       None
     } else {
-      getTagValue(CascadesObservedStats.TAG)
+      CascadesObservedStats.lookup(self).orElse(getTagValue(CascadesObservedStats.TAG))
     }
     val result = observed match {
       case Some(stats) if stats.rowCount.isDefined =>

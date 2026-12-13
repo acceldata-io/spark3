@@ -3754,8 +3754,9 @@ object SQLConf {
 
   val CASCADES_MAX_BROADCAST_FACTOR =
     buildConf("spark.sql.cbo.cascades.maxBroadcastFactor")
-      .doc("Multiplier applied to spark.sql.autoBroadcastJoinThreshold as the safety upper " +
-        "bound for cost-based BroadcastHashJoin selection in Cascades physical planning.")
+      .doc("Retained for compatibility. Broadcast selection uses " +
+        "spark.sql.autoBroadcastJoinThreshold as a hard cutoff, the same rule as Spark " +
+        "join selection, and does not multiply it.")
       .version("4.1.0")
       .doubleConf
       .checkValue(v => v >= 1.0, "The factor must be at least 1.0.")
@@ -3775,19 +3776,16 @@ object SQLConf {
 
   val CASCADES_DIM_BROADCAST_THRESHOLD =
     buildConf("spark.sql.cbo.cascades.dimBroadcastThreshold")
-      .doc("Upper bound on the build side of a BroadcastHashJoin when that side is a " +
-        "dimension and the probe side is at least cascades.dimBroadcastMinFactRatio times " +
-        "larger. This lets Cascades broadcast a dimension such as TPC-DS item (tens of MB) " +
-        "into a fact table instead of sort-merging it. spark.sql.autoBroadcastJoinThreshold " +
-        "still applies when the other side is not a fact.")
+      .doc("Retained for compatibility. A dimension is broadcast only when its size is within " +
+        "spark.sql.autoBroadcastJoinThreshold, the same hard cutoff Spark uses.")
       .version("4.1.0")
       .bytesConf(ByteUnit.BYTE)
       .createWithDefaultString("128MB")
 
   val CASCADES_DIM_BROADCAST_MIN_FACT_RATIO =
     buildConf("spark.sql.cbo.cascades.dimBroadcastMinFactRatio")
-      .doc("Minimum probe-bytes / build-bytes ratio required before Cascades may broadcast " +
-        "a dimension larger than spark.sql.autoBroadcastJoinThreshold.")
+      .doc("Retained for compatibility. Broadcast selection no longer uses a fact-to-dimension " +
+        "exception above spark.sql.autoBroadcastJoinThreshold.")
       .version("4.1.0")
       .doubleConf
       .checkValue(v => v >= 1.0, "The ratio must be at least 1.0.")
@@ -3823,6 +3821,17 @@ object SQLConf {
       .version("4.1.0")
       .booleanConf
       .createWithDefault(true)
+
+  val CASCADES_RUNTIME_STATS_PATH =
+    buildConf("spark.sql.cbo.cascades.runtimeStats.path")
+      .doc("Directory, usually on HDFS, where observed stage stats are kept across Spark " +
+        "applications. Empty leaves the history in the driver only. Each application loads " +
+        "the directory into memory on the first lookup and writes one new file when it " +
+        "stops. Planning still reads the in-memory map. A changed Parquet file size or " +
+        "Iceberg snapshot is a different key, so a rewrite does not reuse the old count.")
+      .version("4.1.0")
+      .stringConf
+      .createWithDefault("")
 
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
@@ -7591,6 +7600,8 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
 
   def cascadesRuntimeStatsEnabled: Boolean =
     getConf(SQLConf.CASCADES_RUNTIME_STATS_ENABLED)
+
+  def cascadesRuntimeStatsPath: String = getConf(SQLConf.CASCADES_RUNTIME_STATS_PATH)
 
   def windowExecBufferInMemoryThreshold: Int = getConf(WINDOW_EXEC_BUFFER_IN_MEMORY_THRESHOLD)
 

@@ -684,7 +684,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
       val rawJoin = Join(leftDP.plan, rightDP.plan, jt, cond, JoinHint.NONE)
       val neededFromJoin = rawJoin.output.filter(neededAttrs.contains)
       val projectedAttrs = if (neededFromJoin.nonEmpty) neededFromJoin else rawJoin.output
-      val joinEffStatsOpt = (leftDP.effectiveStats, rightDP.effectiveStats) match {
+      val estimatedJoinStats = (leftDP.effectiveStats, rightDP.effectiveStats) match {
         case (Some(lEff), Some(rEff)) =>
           Some(estimateSizeOnlyJoinStats(
             rawJoin,
@@ -698,6 +698,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
             conf))
         case _ => None
       }
+      val joinEffStatsOpt = preferObservedJoinStats(rawJoin, estimatedJoinStats)
       val (joinCost, outDist, outOrder) = estimatePhysicalJoinCost(
         rawJoin, leftDP, rightDP, conf, weights, joinEffStatsOpt)
       // An unfiltered non-broadcast dimension (q18 `item`, selectivity 1.0) must not be
@@ -761,10 +762,15 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
 
   /** Sum of base-scan sizes under `plan`, ignoring projection shrink. */
   private def containedScanBytes(plan: LogicalPlan): Double = {
+    val stats = plan.stats
+    // An earlier stage already measured this subtree. Do not replace it with raw file size.
+    if (stats.isRuntime && stats.sizeInBytes > 0) {
+      return stats.sizeInBytes.toDouble
+    }
     val leaves = plan.collect { case leaf: org.apache.spark.sql.catalyst.plans.logical.LeafNode =>
       leaf.stats.sizeInBytes.toDouble
     }
-    if (leaves.isEmpty) plan.stats.sizeInBytes.toDouble else leaves.sum
+    if (leaves.isEmpty) stats.sizeInBytes.toDouble else leaves.sum
   }
 
   private def rawScanIsBroadcastable(bytes: Double, conf: SQLConf): Boolean = {
@@ -976,14 +982,8 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
    * heuristically-shrunk size-only effectiveStats.
    */
   private def canPhysicallyBroadcast(rawStats: Statistics, conf: SQLConf): Boolean = {
-    if (conf.autoBroadcastJoinThreshold < 0) {
-      return false
-    }
-    val effectiveBroadcastFactor =
-      if (rawStats.rowCount.isDefined) conf.cascadesMaxBroadcastFactor else 1.0
-    val maxBroadcastBytes =
-      math.max(0L, conf.autoBroadcastJoinThreshold).toDouble * effectiveBroadcastFactor
-    rawStats.sizeInBytes.toDouble <= maxBroadcastBytes
+    val maxBroadcastBytes = CascadesCostModel.broadcastCutoffBytes(rawStats, conf)
+    maxBroadcastBytes > 0 && rawStats.sizeInBytes.toDouble <= maxBroadcastBytes
   }
 
   private def canBuildShuffledHashLeft(jt: JoinType): Boolean = jt match {
@@ -1123,7 +1123,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
               rightDp <- walk(right)
             } yield {
               val raw = Join(leftDp.plan, rightDp.plan, jt, Some(cond), JoinHint.NONE)
-              val eff = (leftDp.effectiveStats, rightDp.effectiveStats) match {
+              val estimated = (leftDp.effectiveStats, rightDp.effectiveStats) match {
                 case (Some(leftStats), Some(rightStats)) =>
                   Some(estimateSizeOnlyJoinStats(
                     raw,
@@ -1137,6 +1137,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
                     conf))
                 case _ => None
               }
+              val eff = preferObservedJoinStats(raw, estimated)
               val (joinCost, dist, order) =
                 estimatePhysicalJoinCost(raw, leftDp, rightDp, conf, weights, eff)
               val nodeSet = leftDp.nodeSet | rightDp.nodeSet
@@ -1202,8 +1203,24 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
     math.max(8.0, w.toDouble)
   }
 
+  /**
+   * A stage recorded for this exact join shape replaces the size-only guess. Other shapes keep
+   * the heuristic so an unseen order can still be costed.
+   */
+  private def preferObservedJoinStats(
+      join: Join,
+      estimated: Option[Statistics]): Option[Statistics] = {
+    val observed = join.stats
+    if (observed.isRuntime && observed.rowCount.isDefined) Some(observed) else estimated
+  }
+
   private def estimateSizeOnlyLeafStats(leaf: LogicalPlan, sel: Double): Statistics = {
     val base = leaf.stats
+    // Runtime stats are already the stage output. Scaling them by filter selectivity again
+    // would throw away the measurement the next compile is supposed to use.
+    if (base.isRuntime && base.rowCount.isDefined) {
+      return base
+    }
     val (effBytes, effRows) = base.rowCount match {
       case Some(rows) if rows > 0 =>
         val rawRows = rows.toDouble

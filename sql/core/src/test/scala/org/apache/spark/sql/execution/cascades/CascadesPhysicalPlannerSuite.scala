@@ -139,9 +139,9 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
     }
   }
 
-  test("Cascades physical planner picks cost-based BHJ above rigid threshold") {
+  test("Cascades uses Spark's hard broadcast cutoff") {
     withTable("big_probe", "medium_build") {
-      // Create a large probe table and a build table slightly above autoBroadcastJoinThreshold
+      // Build side is larger than autoBroadcastJoinThreshold. Both planners sort-merge it.
       (1 to 5000).map(i => (i % 100, s"payload_${i}_" + ("x" * 100)))
         .toDF("k", "payload")
         .write.saveAsTable("big_probe")
@@ -153,11 +153,6 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
       sql("ANALYZE TABLE medium_build COMPUTE STATISTICS FOR ALL COLUMNS")
 
       val buildBytes = spark.table("medium_build").queryExecution.optimizedPlan.stats.sizeInBytes
-      // Set autoBroadcastJoinThreshold to 70% of medium_build size:
-      // - Legacy Spark JoinSelection refuses to broadcast and falls back to SortMergeJoin
-      //   (shuffling + sorting BOTH big_probe and medium_build!).
-      // - Cascades (with maxBroadcastFactor=2.0) compares Broadcast(medium_build) cost vs
-      //   2x Shuffle + 2x Sort + SMJ cost and chooses BroadcastHashJoinExec!
       val tightThreshold = math.max(1L, (buildBytes.toDouble * 0.7).toLong)
       val query = "SELECT p.k, m.label FROM big_probe p JOIN medium_build m ON p.k = m.k"
 
@@ -172,12 +167,12 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
         s"Expected legacy Spark planner to pick SortMergeJoinExec:\n$legacyPlan")
 
       withCascadesSQLConf(
-        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> tightThreshold.toString,
-        SQLConf.CASCADES_MAX_BROADCAST_FACTOR.key -> "2.0") {
-        val df = sql(query)
-        val cascadesPlan = df.queryExecution.executedPlan
-        assert(cascadesPlan.collect { case _: BroadcastHashJoinExec => 1 }.nonEmpty,
-          s"Expected Cascades planner to pick BroadcastHashJoinExec:\n$cascadesPlan")
+        SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> tightThreshold.toString) {
+        val cascadesPlan = sql(query).queryExecution.executedPlan
+        assert(cascadesPlan.collect { case _: SortMergeJoinExec => 1 }.nonEmpty,
+          s"Expected Cascades to sort-merge a build side above the threshold:\n$cascadesPlan")
+        assert(cascadesPlan.collect { case _: BroadcastHashJoinExec => 1 }.isEmpty,
+          s"Did not expect a broadcast above Spark's cutoff:\n$cascadesPlan")
         checkSameResultAsBaseline(
           query,
           SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> tightThreshold.toString)
@@ -321,7 +316,7 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
     }
   }
 
-  test("Cascades broadcasts a dimension above the 10MB cap when the other side is a fact") {
+  test("Cascades does not broadcast a dimension above Spark's cutoff") {
     withTable("fact_side", "dim_side") {
       (1 to 4000).map(i => (i % 50, s"payload-$i-" + ("x" * 40)))
         .toDF("k", "payload")
@@ -346,8 +341,10 @@ class CascadesPhysicalPlannerSuite extends QueryTest with SharedSparkSession {
         SQLConf.CASCADES_DIM_BROADCAST_THRESHOLD.key -> (64L * 1024 * 1024).toString,
         SQLConf.CASCADES_DIM_BROADCAST_MIN_FACT_RATIO.key -> "4") {
         val cascadesPlan = sql(query).queryExecution.executedPlan
-        assert(cascadesPlan.collect { case _: BroadcastHashJoinExec => 1 }.nonEmpty,
-          s"Expected BroadcastHashJoinExec of the dimension into the fact:\n$cascadesPlan")
+        assert(cascadesPlan.collect { case _: SortMergeJoinExec => 1 }.nonEmpty,
+          s"Expected SortMergeJoinExec when the dimension is above the cutoff:\n$cascadesPlan")
+        assert(cascadesPlan.collect { case _: BroadcastHashJoinExec => 1 }.isEmpty,
+          s"Did not expect a broadcast above Spark's cutoff:\n$cascadesPlan")
         checkSameResultAsBaseline(query, SQLConf.AUTO_BROADCASTJOIN_THRESHOLD.key -> "1")
       }
     }

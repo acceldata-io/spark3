@@ -76,6 +76,16 @@ class CascadesRuntimeStatsSuite extends QueryTest with SharedSparkSession {
       assert(CascadesRuntimeStats.numEntries === before)
       // The unlimited filter still reports the recorded cardinality, not the LIMIT.
       assert(plan2.stats.rowCount.contains(3))
+
+      // A rebuilt node has no tag. The next compile still resolves the shape from the store.
+      val rebuilt = Filter(
+        EqualTo(AttributeReference("id", IntegerType)(), Literal(1)),
+        LocalRelation(AttributeReference("id", IntegerType)()))
+      assert(rebuilt.getTagValue(
+        org.apache.spark.sql.catalyst.optimizer.cascades.CascadesObservedStats.TAG).isEmpty)
+      assert(rebuilt.stats.rowCount.contains(3))
+      assert(rebuilt.stats.isRuntime)
+      assert(rebuilt.stats.sizeInBytes === 40)
     }
   }
 
@@ -144,6 +154,36 @@ class CascadesRuntimeStatsSuite extends QueryTest with SharedSparkSession {
           !plan.exists(_.isInstanceOf[BroadcastHashJoinExec]),
           s"Disabling runtime stats should keep the file-size plan:\n$plan")
       }
+    }
+  }
+
+  test("runtime stats written to a directory are used by the next driver") {
+    val dir = java.nio.file.Files.createTempDirectory("cascades-rt-stats")
+    try {
+      withSQLConf(cascadesOn ++ Seq(
+        SQLConf.CASCADES_RUNTIME_STATS_PATH.key -> dir.toUri.toString): _*) {
+        CascadesRuntimeStats.clear()
+        val id = AttributeReference("id", IntegerType)()
+        val plan = Filter(EqualTo(id, Literal(1)), LocalRelation(id))
+        CascadesRuntimeStats.record(plan, Statistics(sizeInBytes = 40, rowCount = Some(3)))
+        CascadesRuntimeStats.flush()
+        CascadesRuntimeStats.clear()
+
+        val reloaded = Filter(
+          EqualTo(AttributeReference("id", IntegerType)(), Literal(1)),
+          LocalRelation(AttributeReference("id", IntegerType)()))
+        assert(reloaded.stats.rowCount.contains(3))
+        assert(reloaded.stats.isRuntime)
+        assert(reloaded.stats.sizeInBytes === 40)
+        val files = dir.toFile.listFiles().filter(_.getName.endsWith(".json"))
+        assert(files.nonEmpty, s"No stats file written under $dir")
+      }
+    } finally {
+      val files = dir.toFile.listFiles()
+      if (files != null) {
+        files.foreach(_.delete())
+      }
+      dir.toFile.delete()
     }
   }
 }

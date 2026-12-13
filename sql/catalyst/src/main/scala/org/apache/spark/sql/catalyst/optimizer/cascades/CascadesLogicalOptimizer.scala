@@ -582,16 +582,18 @@ object CascadesMemoJoinReorder extends PredicateHelper with Logging {
  * Catalyst pipeline (enabled via `spark.sql.cbo.cascades.enabled = true`).
  *
  * Multi-tier adaptive strategy (combining Apache Doris Nereids & StarRocks CBO):
- * 1. **Small pure-inner join graphs** (`3 <= n <= cascadesJoinReorderExhaustiveThreshold`):
- *    Explored via [[CascadesMemoJoinReorder]] (full Cascades Memo + Commutativity + Left/Right
- *    Associativity + BHJ/SHJ/SMJ physical costing + Property Enforcement + Branch-and-Bound).
+ * 1. **Small pure-inner join graphs** (`3 <= n <= cascadesJoinReorderExhaustiveThreshold`) with a
+ *    distinct count on every equijoin key: explored via [[CascadesMemoJoinReorder]] (full Cascades
+ *    Memo + Commutativity + Left/Right Associativity + BHJ/SHJ/SMJ physical costing + Property
+ *    Enforcement + Branch-and-Bound).
  * 2. **Medium or non-inner join graphs** (Inner + Cross + LeftOuter + RightOuter + LeftSemi +
- *    LeftAnti, up to `cascadesJoinReorderDPHypThreshold` = 20 tables):
- *    Explored via [[DPHypJoinReorder]] (Moerkotte-Neumann hypergraph DP with CD-C conflict rules,
- *    bushy trees, and physical-aware Cascades cost model).
- * 3. **Large join graphs** (`> cascadesJoinReorderDPHypThreshold`):
- *    Optimized via [[DPHypJoinReorder]]'s physical-cost greedy fallback (never gives up!).
- * 4. **Cost-Based Eager Aggregation** (`spark.sql.cbo.cascades.eagerAggregate.enabled`):
+ *    LeftAnti, up to `cascadesJoinReorderDPHypThreshold` = 20 tables) that have a distinct count
+ *    on every equijoin key: explored via [[DPHypJoinReorder]].
+ * 3. **Missing distinct counts**: the written join order is kept, which is Spark's plan when it
+ *    cannot cost an equijoin. The size-only foreign-key guess is not used.
+ * 4. **Large join graphs** (`> cascadesJoinReorderDPHypThreshold`) that do have distinct counts:
+ *    Optimized via [[DPHypJoinReorder]]'s physical-cost greedy fallback.
+ * 5. **Cost-Based Eager Aggregation** (`spark.sql.cbo.cascades.eagerAggregate.enabled`):
  *    Explores partial aggregation pushdown below inner joins via [[EagerAggregateRule]] and only
  *    accepts it when total Cascades cost decreases!
  */
@@ -671,17 +673,11 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
           }
         reorderedOpt.getOrElse(plan)
 
-      case Some((leaves, edges))
-          if leaves.forall(l =>
-            l.stats.sizeInBytes > 0 && l.stats.sizeInBytes < conf.defaultSizeInBytes) =>
-        // File size, or row count without distinct counts. Spark's legacy CBO skips
-        // reordering here. DPHyp still removes catastrophic fact-to-fact fanouts, but
-        // keeps the written join order unless the estimated saving clears the margin.
-        // Row count alone must not take the exact path: without NDV the join is a cartesian.
-        DPHypJoinReorder.reorder(
-          leaves, edges, expectedOutput, conf, preparedPlan).getOrElse(plan)
-
       case _ =>
+        // A distinct count is missing on some equijoin, or the keys are not bare columns
+        // (`upper(ca_country)` in TPC-DS q24a). Spark's CBO then keeps the written join
+        // order. The size-only heuristic would treat the smaller table as a 1:1 foreign
+        // key and can join it on one predicate before the rest of the condition applies.
         plan
     }
     markOrdered(result)

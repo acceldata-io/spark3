@@ -24,9 +24,9 @@ import org.apache.spark.sql.catalyst.expressions.{
   Attribute,
   AttributeMap,
   AttributeReference,
-  EqualTo,
   PredicateHelper,
-  SortOrder
+  SortOrder,
+  Upper
 }
 import org.apache.spark.sql.types.StringType
 import org.apache.spark.sql.catalyst.expressions.aggregate.{Count, Max, Min, Sum}
@@ -421,14 +421,17 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
     override def computeStats(): Statistics = Statistics(sizeInBytes = BigInt(sizeBytes))
   }
 
-  test("DPHyp reorders 11-table TPC-DS q72 with size-only stats avoiding cs-inv explosion") {
-    // Models TPC-DS q72 with realistic 1TB HDFS Parquet file sizes and NO rowCount stats:
-    // Spark's legacy CBO skips join reordering completely when rowCount is absent, leaving
-    // catalog_sales (296.5 GB) JOIN inventory (11.6 GB) on cs_item_sk = inv_item_sk at the
-    // very bottom (catastrophic many-to-many explosion!). Cascades DPHyp must push selective
-    // dimensions (d1, hd, cd, d3) onto catalog_sales BEFORE joining inventory, avoid any
-    // non-equi BNLJ cross-product (d3 x d1), avoid pre-joining (d1 x d2) onto inventory,
-    // and preserve both LeftOuter joins (promotion, catalog_returns).
+  /** Join predicates from the root downward. Equal plans have the same sequence. */
+  private def joinConditionOrder(plan: LogicalPlan): Seq[String] = {
+    plan.collect { case j: Join =>
+      j.condition.map(c => splitConjunctivePredicates(c).map(_.sql).sorted.mkString(" AND "))
+        .getOrElse("") + " " + j.joinType.sql
+    }
+  }
+
+  test("missing distinct counts keep Spark's written join order on q72") {
+    // File sizes only, no row count and no distinct count. Spark's CBO does not reorder.
+    // Cascades must keep catalog_sales JOIN inventory where the SQL wrote it.
     withSQLConf(
       SQLConf.CBO_ENABLED.key -> "true",
       SQLConf.JOIN_REORDER_ENABLED.key -> "true",
@@ -495,56 +498,14 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
         .join(cr, LeftOuter, Some((crItem === csItem) && (crOrder === csOrder)))
 
       val optimized = CascadesLogicalOptimizer.apply(q72Join)
-
-      // 1. Both LeftOuter joins must remain LeftOuter
-      val leftOuters = optimized.collect { case j @ Join(_, _, LeftOuter, _, _) => j }
-      assert(leftOuters.size == 2, s"Expected 2 LeftOuter joins preserved, got:\n$optimized")
-
-      // 2. Every join in the optimized plan must have an equi-join key (ZERO pure non-equi BNLJ!)
-      val nonEquiJoins = optimized.collect {
-        case j: Join if !j.condition.exists(c =>
-            splitConjunctivePredicates(c).exists(_.isInstanceOf[EqualTo])) => j
-      }
-      assert(nonEquiJoins.isEmpty,
-        s"Expected zero pure non-equi joins (BNLJ), found:\n$nonEquiJoins\nFull plan:\n$optimized")
-
-      // 3. The join combining catalog_sales with inventory must NOT be a raw 2-table (cs JOIN inv)
-      //    at the bottom, AND must combine cs with filtered dimensions (d1/cd/hd) before inventory!
-      val csInvJoin = optimized.collectFirst {
-        case j @ Join(l, r, Inner, _, _)
-            if (l.outputSet.contains(csItem) && r.outputSet.contains(invItem)) ||
-               (r.outputSet.contains(csItem) && l.outputSet.contains(invItem)) => j
-      }
-      assert(csInvJoin.isDefined, s"Expected an inner join combining cs and inv:\n$optimized")
-      val csSide = if (csInvJoin.get.left.outputSet.contains(csItem)) {
-        csInvJoin.get.left
-      } else {
-        csInvJoin.get.right
-      }
-      assert(csSide.outputSet.contains(d1Sk),
-        s"Expected d1 (d_year=1999) joined to catalog_sales BEFORE inventory:\n$optimized")
-      assert(csSide.outputSet.contains(cdSk),
-        s"Expected cd (marital_status='D') joined to catalog_sales BEFORE inventory:\n$optimized")
-      assert(csSide.outputSet.contains(hdSk),
-        s"Expected hd (buy_potential='>10000') joined to catalog_sales BEFORE inventory:\n$optimized")
-
-      // 4. Composite join key: cs-inv join must have BOTH cs_item_sk = inv_item_sk AND
-      //    d1_week_seq = d2_week_seq (eliminating the single-key 5,200x fanout!)
-      val csInvEquiCount = csInvJoin.get.condition
-        .map(c => splitConjunctivePredicates(c).count(_.isInstanceOf[EqualTo]))
-        .getOrElse(0)
-      assert(csInvEquiCount >= 2,
-        s"Expected composite (>=2) equi-join keys between cs and inv subtrees, got " +
-          s"$csInvEquiCount in:\n${csInvJoin.get}")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(q72Join),
+        s"Missing distinct counts must keep the written join order, got:\n$optimized")
     }
   }
 
-  test("Size-only DPHyp filters customer and address before unfiltered item on q18") {
-    // 1 TB TPC-DS q18, size-only stats, no ANALYZE:
-    // catalog_sales 296 GiB, customer 1.8 GiB (birth-month IN), customer_address 116 MiB
-    // (state IN), item 138 MiB with no predicate. A 512 MiB dimension cap classified the
-    // filtered customer as a fact-to-fact fanout and joined unfiltered item first, exploding
-    // the shuffled intermediate from ~2.7 GiB to ~69 GiB.
+  test("missing distinct counts keep the written q18 join order") {
+    // Size-only stats. The foreign-key guess used to pull unfiltered item to the outside.
+    // Spark keeps the written order, and Cascades now does too.
     withCascadesEnabled {
       val csSoldDate = $"cs_sold_date_sk".int
       val csItem = $"cs_item_sk".int
@@ -598,28 +559,12 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
           .join(ca, Inner, Some(cCurAddr === caSk)))
 
       val optimized = CascadesLogicalOptimizer.apply(q18Join)
-
-      // Item must be the outermost join. Customer and customer_address keys are projected
-      // away once used, so the surviving ca_state column proves both filters ran first.
-      val itemJoin = optimized.collectFirst { case j: Join => j }
-      assert(itemJoin.isDefined, s"Expected a join:\n$optimized")
-      val (factSide, itemSide) = if (itemJoin.get.left.outputSet.contains(iSk)) {
-        (itemJoin.get.right, itemJoin.get.left)
-      } else {
-        (itemJoin.get.left, itemJoin.get.right)
-      }
-      assert(itemSide.outputSet.contains(iSk) && factSide.outputSet.contains(csItem),
-        s"Expected unfiltered item as the outermost join, got:\n$optimized")
-      assert(factSide.outputSet.contains(caState),
-        s"Expected filtered customer and customer_address joined BEFORE unfiltered item, " +
-          s"got:\n$optimized")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(q18Join),
+        s"Missing distinct counts must keep the written join order, got:\n$optimized")
     }
   }
 
-  test("Size-only DPHyp still defers unfiltered item when projection shrinks it under the broadcast cap") {
-    // Column pruning scales item's sizeInBytes by output width. A 138 MiB item projected to
-    // two columns falls under autoBroadcastJoinThreshold, and the old cost then joined it
-    // before the birth-month filter. The deferral must use the underlying scan size.
+  test("missing distinct counts keep the written order when projection shrinks a dimension") {
     withCascadesEnabled {
       val csSoldDate = $"cs_sold_date_sk".int
       val csItem = $"cs_item_sk".int
@@ -656,21 +601,12 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
           .join(ca, Inner, Some(cSk === caSk)))
 
       val optimized = CascadesLogicalOptimizer.apply(q18Join)
-      val itemJoin = optimized.collectFirst { case j: Join => j }
-      assert(itemJoin.isDefined, s"Expected a join:\n$optimized")
-      val (factSide, itemSide) = if (itemJoin.get.left.outputSet.contains(iSk)) {
-        (itemJoin.get.right, itemJoin.get.left)
-      } else {
-        (itemJoin.get.left, itemJoin.get.right)
-      }
-      assert(itemSide.outputSet.contains(iSk) && factSide.outputSet.contains(csItem),
-        s"Expected projected unfiltered item as the outermost join, got:\n$optimized")
-      assert(factSide.outputSet.contains(caState),
-        s"Expected selective customer and customer_address before projected item, got:\n$optimized")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(q18Join),
+        s"Missing distinct counts must keep the written join order, got:\n$optimized")
     }
   }
 
-  test("Size-only DPHyp avoids bushy customer-address branch and early unfiltered store on q19") {
+  test("missing distinct counts keep the written q19 join order") {
     withCascadesEnabled {
       val ssSoldDate = $"ss_sold_date_sk".int
       val ssItem = $"ss_item_sk".int
@@ -718,30 +654,12 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
           .join(store, Inner, Some((ssStore === sSk) && (caZip =!= sZip))))
 
       val optimized = CascadesLogicalOptimizer.apply(q19Join)
-
-      // 1. Must NOT build a bushy (customer JOIN customer_address) subtree separate from store_sales
-      val bushyCustomerCa = optimized.collectFirst {
-        case j @ Join(l, r, Inner, _, _)
-            if ((l.outputSet.contains(cSk) && r.outputSet.contains(caSk)) ||
-                (r.outputSet.contains(cSk) && l.outputSet.contains(caSk))) &&
-               !j.outputSet.contains(ssPrice) => j
-      }
-      assert(bushyCustomerCa.isEmpty,
-        s"Expected left-deep plan without bushy (customer JOIN customer_address), got:\n$optimized")
-
-      // 2. Unfiltered store (adding string s_zip) must NOT be joined before customer shuffle
-      val customerJoin = optimized.collectFirst {
-        case j @ Join(l, r, Inner, _, _)
-            if (l.outputSet.contains(cSk) && r.outputSet.contains(ssCustomer)) ||
-               (r.outputSet.contains(cSk) && l.outputSet.contains(ssCustomer)) => j
-      }
-      assert(customerJoin.isDefined, s"Expected join between store_sales and customer:\n$optimized")
-      assert(!customerJoin.get.outputSet.contains(sZip),
-        s"Expected unfiltered store (s_zip) deferred AFTER customer join, got:\n$optimized")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(q19Join),
+        s"Missing distinct counts must keep the written join order, got:\n$optimized")
     }
   }
 
-  test("Size-only DPHyp does not hallucinate BHJ for filtered >10 MiB dimension (q48)") {
+  test("missing distinct counts keep the written q48 join order") {
     withCascadesEnabled {
       val ssDate = $"ss_sold_date_sk".int
       val ssCdemo = $"ss_cdemo_sk".int
@@ -800,26 +718,8 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
           .join(d, Inner, Some(ssDate === dSk)))
 
       val optimized = CascadesLogicalOptimizer.apply(q48Plan)
-
-      // The join with customer_address (SHJ) must sit ABOVE both broadcastable joins
-      // (date_dim and customer_demographics), never underneath them!
-      val caJoin = optimized.collectFirst {
-        case j @ Join(l, r, Inner, _, _)
-            if (l.outputSet.contains(caSk) && r.outputSet.contains(ssAddr)) ||
-               (r.outputSet.contains(caSk) && l.outputSet.contains(ssAddr)) => j
-      }
-      assert(caJoin.isDefined, s"Expected join with customer_address:\n$optimized")
-      val factSide = if (caJoin.get.left.outputSet.contains(ssAddr)) {
-        caJoin.get.left
-      } else {
-        caJoin.get.right
-      }
-      // Both d and cd should already be joined inside factSide (below caJoin),
-      // so neither ssDate nor ssCdemo should still be needed above caJoin!
-      assert(!factSide.outputSet.contains(ssDate),
-        s"Expected BHJ(date_dim) pushed BELOW SHJ(customer_address), got:\n$optimized")
-      assert(!factSide.outputSet.contains(ssCdemo),
-        s"Expected BHJ(customer_demographics) pushed BELOW SHJ(customer_address), got:\n$optimized")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(q48Plan),
+        s"Missing distinct counts must keep the written join order, got:\n$optimized")
     }
   }
 
@@ -877,35 +777,12 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
           .join(d, Inner, Some(ssDate === dSk)))
 
       val optimized = CascadesLogicalOptimizer.apply(q48Plan)
-
-      // Unfiltered store (sel = 1.0) must NOT remain glued to store_sales at the bottom;
-      // it should be unlocked from behind the Filter and deferred above selective joins!
-      val storeJoin = optimized.collectFirst {
-        case j @ Join(l, r, Inner, _, _)
-            if (l.outputSet.contains(sSk) && r.outputSet.contains(ssStore)) ||
-               (r.outputSet.contains(sSk) && l.outputSet.contains(ssStore)) => j
-      }
-      assert(storeJoin.isDefined, s"Expected join with store:\n$optimized")
-      val factSideOfStore = if (storeJoin.get.left.outputSet.contains(ssStore)) {
-        storeJoin.get.left
-      } else {
-        storeJoin.get.right
-      }
-      assert(!factSideOfStore.outputSet.contains(ssDate),
-        s"Expected selective BHJ(date_dim) joined BEFORE unfiltered BHJ(store), got:\n$optimized")
-      assert(!factSideOfStore.outputSet.contains(ssCdemo),
-        s"Expected selective BHJ(cd) joined BEFORE unfiltered BHJ(store), got:\n$optimized")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(q48Plan),
+        s"Missing distinct counts must keep the written join order, got:\n$optimized")
     }
   }
 
-  test("DPHyp schedules selective promotion BHJ below customer SHJ when filtered fact shrinks (q61)") {
-    // Models TPC-DS q61 at 1TB with size-only stats:
-    // After store_sales (112 GiB) joins date_dim, store, and item, the 4-table filtered fact
-    // subtree shrinks below bcastLimit (~28.6 MB < 30 MB) — smaller than single-leaf customer
-    // (141.5 MiB). estimateSizeOnlyJoinStats must recognize customer as the single-leaf medium
-    // dimension rather than flipping roles and treating the filtered fact subtree as a composite
-    // dimension probing customer; otherwise promotion (17.7 KiB, sel=0.5) gets deferred ABOVE
-    // SHJ(customer), doubling the shuffled rows!
+  test("missing distinct counts keep the written q61 join order") {
     withCascadesEnabled {
       val ssDate = $"ss_sold_date_sk".int
       val ssStore = $"ss_store_sk".int
@@ -957,70 +834,12 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
           .join(i, Inner, Some(ssItem === iSk)))
 
       val reordered = CascadesLogicalOptimizer.apply(q61Plan)
-
-      // Locate the join that brings in customer (cSk); promotion (pSk), date_dim (dSk),
-      // store (sSk), and item (iSk) must ALL already be joined on the fact side BEFORE customer!
-      val custJoin = reordered.collectFirst {
-        case j @ Join(l, r, Inner, _, _)
-            if (l.outputSet.contains(cSk) && r.outputSet.contains(ssCust)) ||
-               (r.outputSet.contains(cSk) && l.outputSet.contains(ssCust)) => j
-      }
-      assert(custJoin.isDefined, s"Expected join with customer:\n$reordered")
-      val factSideOfCust = if (custJoin.get.left.outputSet.contains(ssCust)) {
-        custJoin.get.left
-      } else {
-        custJoin.get.right
-      }
-      val factSideAttrs = factSideOfCust.collect {
-        case l: SizeOnlyLeaf => l.output
-      }.flatten.toSet
-      assert(factSideAttrs.contains(pSk),
-        s"Expected selective BHJ(promotion) BELOW SHJ(customer), got:\n$reordered")
-      assert(factSideAttrs.contains(dSk),
-        s"Expected selective BHJ(date_dim) BELOW SHJ(customer), got:\n$reordered")
-      assert(factSideAttrs.contains(sSk),
-        s"Expected selective BHJ(store) BELOW SHJ(customer), got:\n$reordered")
-      assert(factSideAttrs.contains(iSk),
-        s"Expected selective BHJ(item) BELOW SHJ(customer), got:\n$reordered")
+      assert(joinConditionOrder(reordered) == joinConditionOrder(q61Plan),
+        s"Missing distinct counts must keep the written join order, got:\n$reordered")
     }
   }
 
-  test("size-only margin still defers unfiltered item when the written order is illegal") {
-    // A huge margin must not put the written order back. Joining unfiltered item before
-    // the birth-month filter is rejected by the deferral rule, so its written cost is
-    // infinite and the reordered plan is kept.
-    withCascadesEnabled {
-      withSQLConf(SQLConf.CASCADES_SIZE_ONLY_REORDER_MARGIN.key -> "1000") {
-        val csItem = $"cs_item_sk".int
-        val csCustomer = $"cs_bill_customer_sk".int
-        val iSk = $"i_item_sk".int
-        val cSk = $"c_customer_sk".int
-        val cMonth = $"c_birth_month".int
-        val cs = SizeOnlyLeaf(Seq(csItem, csCustomer), 296L * 1024 * 1024 * 1024)
-        val item = SizeOnlyLeaf(Seq(iSk), 138L * 1024 * 1024)
-        val customer = Filter(
-          cMonth.in(1, 6, 8, 9, 12, 2),
-          SizeOnlyLeaf(Seq(cSk, cMonth), 1800L * 1024 * 1024))
-        val written = cs.join(item, Inner, Some(csItem === iSk))
-          .join(customer, Inner, Some(csCustomer === cSk))
-        val optimized = CascadesLogicalOptimizer.apply(written)
-        val top = optimized.collectFirst { case j: Join => j }
-        assert(top.isDefined, s"Expected a join:\n$optimized")
-        val itemIsOuter = top.get.left.outputSet.contains(iSk) ||
-          top.get.right.outputSet.contains(iSk)
-        val customerInside = optimized.exists {
-          case j: Join =>
-            val attrs = j.outputSet
-            attrs.contains(iSk) && attrs.contains(cSk) && attrs.contains(csItem)
-          case _ => false
-        }
-        assert(itemIsOuter && customerInside,
-          s"Expected unfiltered item deferred past customer even with a large margin:\n$optimized")
-      }
-    }
-  }
-
-  test("size-only margin keeps a written order whose estimated saving is small") {
+  test("missing distinct counts keep the written order even when a dimension is unfiltered") {
     withCascadesEnabled {
       withSQLConf(SQLConf.CASCADES_SIZE_ONLY_REORDER_MARGIN.key -> "1000") {
         val fKeyA = $"f_a".int
@@ -1045,7 +864,7 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
     }
   }
 
-  test("row counts without distinct counts still defer an unfiltered dimension") {
+  test("row counts without distinct counts keep the written join order") {
     withCascadesEnabled {
       val csItem = $"cs_item_sk".int
       val csCustomer = $"cs_bill_customer_sk".int
@@ -1065,11 +884,55 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
       val written = cs.join(item, Inner, Some(csItem === iSk))
         .join(customer, Inner, Some(csCustomer === cSk))
       val optimized = CascadesLogicalOptimizer.apply(written)
-      val top = optimized.collectFirst { case j: Join => j }
-      assert(top.isDefined, s"Expected a join:\n$optimized")
-      val itemOnTop = top.get.left.outputSet.contains(iSk) || top.get.right.outputSet.contains(iSk)
-      assert(itemOnTop,
-        s"Row counts without NDV must not fall through to a cartesian join reorder:\n$optimized")
+      assert(joinConditionOrder(optimized) == joinConditionOrder(written),
+        s"Row counts without distinct counts must keep the written order, got:\n$optimized")
+    }
+  }
+
+  test("q24a address join stays last when the country predicate hides the distinct count") {
+    // store_sales ⋈ store_returns ⋈ store ⋈ item ⋈ customer ⋈ customer_address.
+    // Row counts exist. ca_zip = s_zip is a bare equality, but birth_country = upper(country)
+    // is not, so the graph has no exact distinct counts. Address must stay the last join.
+    withCascadesEnabled {
+      val ssTicket = $"ss_ticket_number".long
+      val ssItem = $"ss_item_sk".long
+      val ssCustomer = $"ss_customer_sk".long
+      val ssStore = $"ss_store_sk".long
+      val ssNet = $"ss_net_paid".long
+      val srTicket = $"sr_ticket_number".long
+      val srItem = $"sr_item_sk".long
+      val sSk = $"s_store_sk".long
+      val sZip = $"s_zip".string
+      val iSk = $"i_item_sk".long
+      val cSk = $"c_customer_sk".long
+      val cCountry = $"c_birth_country".string
+      val caZip = $"ca_zip".string
+      val caCountry = $"ca_country".string
+
+      def leaf(attrs: Seq[Attribute], rows: Long, bytes: Long): LogicalPlan =
+        StatsTestPlan(attrs, rows, AttributeMap.empty, Some(bytes))
+
+      val sales = leaf(Seq(ssTicket, ssItem, ssCustomer, ssStore, ssNet), 2800000000L, 200L << 30)
+      val returns = leaf(Seq(srTicket, srItem), 280000000L, 20L << 30)
+      val store = leaf(Seq(sSk, sZip), 1000L, 1L << 20)
+      val item = leaf(Seq(iSk), 300000L, 30L << 20)
+      val customer = leaf(Seq(cSk, cCountry), 12000000L, 1500L << 20)
+      val address = leaf(Seq(caZip, caCountry), 6000000L, 80L << 20)
+      val written = sales
+        .join(returns, Inner, Some(ssTicket === srTicket && ssItem === srItem))
+        .join(store, Inner, Some(ssStore === sSk))
+        .join(item, Inner, Some(ssItem === iSk))
+        .join(customer, Inner, Some(ssCustomer === cSk))
+        .join(address, Inner, Some(sZip === caZip && cCountry === Upper(caCountry)))
+      val optimized = CascadesLogicalOptimizer.apply(written)
+      assert(joinConditionOrder(optimized) == joinConditionOrder(written),
+        s"q24a must keep address last when distinct counts are not exact, got:\n$optimized")
+      val top = optimized.collectFirst { case j: Join => j }.get
+      val addressIsLeaf =
+        Seq(top.left, top.right).exists { side =>
+          !side.exists(_.isInstanceOf[Join]) && side.outputSet.contains(caZip)
+        }
+      assert(addressIsLeaf, s"customer_address must remain the last join, got:\n$optimized")
     }
   }
 }

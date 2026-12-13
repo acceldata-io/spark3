@@ -35,11 +35,25 @@ object CascadesObservedStats {
 
   @volatile private var applyFn: LogicalPlan => Unit = (_: LogicalPlan) => ()
 
+  @volatile private var lookupFn: LogicalPlan => Option[Statistics] =
+    (_: LogicalPlan) => None
+
   /** Installed once by sql/core. Later installs replace the previous function. */
   def install(fn: LogicalPlan => Unit): Unit = {
     applyFn = fn
   }
 
+  /**
+   * Resolves observed stats by logical shape. Planning reads this from [[LogicalPlan.stats]]
+   * so a later optimizer copy still sees the row count recorded for that shape.
+   */
+  def installLookup(fn: LogicalPlan => Option[Statistics]): Unit = {
+    lookupFn = fn
+  }
+
   /** Tags `plan` in place. No-op until [[install]] has run. */
   def apply(plan: LogicalPlan): Unit = applyFn(plan)
+
+  /** Observed row count and bytes for `plan`, if a previous stage recorded that shape. */
+  def lookup(plan: LogicalPlan): Option[Statistics] = lookupFn(plan)
 }

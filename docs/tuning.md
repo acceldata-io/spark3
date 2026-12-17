@@ -34,7 +34,7 @@ performance and can also reduce memory use, and memory tuning. We also sketch se
 
 # Data Serialization
 
-Serialization plays an important role in the performance of any distributed application.
+Serialization plays an ever important role in the performance of any distributed application.
 Formats that are slow to serialize objects into, or consume a large number of
 bytes, will greatly slow down the computation.
 Often, this will be the first thing you should tune to optimize a Spark application.

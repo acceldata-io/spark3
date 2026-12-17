@@ -631,7 +631,7 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
     }
 
     // Step 2: Cost-Based Eager Aggregation Pushdown
-    if (conf.cascadesEagerAggregateEnabled) {
+    val aggRewritten = if (conf.cascadesEagerAggregateEnabled) {
       joinReordered.transformUpWithPruning(_.containsPattern(AGGREGATE), ruleId) {
         case agg: Aggregate =>
           EagerAggregateRule.tryPushDown(agg, conf).getOrElse(agg)
@@ -639,6 +639,20 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
     } else {
       joinReordered
     }
+
+    // Step 3 (Sail-adapted, gated): copy selective dimension key values down below an Aggregate
+    // as a deduplicated LeftSemi reduction of the fact, before feeding the join (see
+    // EarlyDimensionKeyPushdownRule). Runs after eager-agg so it sees the final aggregate shape.
+    val dimensionReduced = if (conf.cascadesEarlyDimensionKeyPushdown) {
+      aggRewritten.transformUpWithPruning(_.containsPattern(AGGREGATE), ruleId) {
+        case agg: Aggregate =>
+          EarlyDimensionKeyPushdownRule.tryPushDown(agg, conf).getOrElse(agg)
+      }
+    } else {
+      aggRewritten
+    }
+
+    dimensionReduced
   }
 
   private def optimizeJoinSubtree(

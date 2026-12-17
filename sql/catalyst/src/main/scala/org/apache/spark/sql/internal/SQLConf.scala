@@ -3833,6 +3833,83 @@ object SQLConf {
       .stringConf
       .createWithDefault("")
 
+  // ---- Sail-adapted features (added on cascades-cbo-optimizer). Behavior-changing ones are
+  // default OFF so the branch stays identical until each is enabled and regression-tested. ----
+
+  val CASCADES_EQUI_DOMAIN_NDV_MERGE =
+    buildConf("spark.sql.cbo.cascades.equiDomain.mergeNdv")
+      .doc("When Cascades estimates a join, merge columns joined by equi-predicates into a " +
+        "single equivalence domain and let a key that lacks a distinct count borrow the domain's " +
+        "distinct count from a same-domain peer. This weakens the exact-stats prerequisite on " +
+        "star/cyclic schemas where NDV is present on only one representative column. Adapted " +
+        "from Sail's equivalence-set cardinality estimator.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(true)
+
+  val CASCADES_CYCLE_CONSISTENT_CARDINALITY =
+    buildConf("spark.sql.cbo.cascades.cycleConsistentCardinality")
+      .doc("When true, estimate the cardinality of a subgraph from a spanning-forest reduction " +
+        "basis over the hypergraph so a cyclic join's estimated size does not depend on the " +
+        "order in which its edges were closed (order-independent cyclic cardinality, adapted " +
+        "from Sail). Only meaningful when the hypergraph has cycles; adds per-subgraph estimate " +
+        "cost. OFF by default because it is not yet regression-tested.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CASCADES_THETA_JOIN_NON_SELECTIVE =
+    buildConf("spark.sql.cbo.cascades.thetaJoinNonSelective")
+      .doc("When true, a non-equi (theta) join without any equi key is estimated as NON-selective " +
+        "(selectivity 1.0), i.e. output = left * right, instead of shrinking it. Sail prices " +
+        "theta joins at 1.0 because an optimistic shrink can cause DPHyp to pull a near " +
+        "cross-product join early and explode the intermediate. OFF by default to preserve the " +
+        "current tuned behavior.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CASCADES_RESIDUAL_NON_EQUI_SELECTIVITY =
+    buildConf("spark.sql.cbo.cascades.residualNonEquiSelectivity")
+      .doc("Selectivity applied to each residual non-equi predicate on an equi join. Sail uses " +
+        "0.8 (mild); the current tuned default here is 0.33 (aggressive). Lower values make " +
+        "residual predicates cheaper and pull such joins earlier.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(v => v > 0.0 && v <= 1.0, "residual selectivity must be in (0, 1]")
+      .createWithDefault(0.33)
+
+  val CASCADES_UNANCHORED_JOIN_PENALTY_FACTOR =
+    buildConf("spark.sql.cbo.cascades.unanchoredJoinPenaltyFactor")
+      .doc("Multiply this factor into the cardinality of any low-confidence join whose input " +
+        "relation set is DISJOINT from the large 'fact' anchor relations (a join with no equi " +
+        "key that has distinct counts on both sides). This generalizes the narrow " +
+        "deferUnfilteredDimension rule to a graph-level guard (adapted from Sail's fact-anchor " +
+        "penalty), preventing speculative joins among small relations off the fact path from " +
+        "materializing a large many-to-many intermediate before the anchor join filters it. " +
+        "0 disables the guard; a value around 8 matches Sail's default.")
+      .version("4.1.0")
+      .doubleConf
+      .createWithDefault(0.0)
+
+  val CASCADES_UNANCHORED_JOIN_MIN_RELATIONS =
+    buildConf("spark.sql.cbo.cascades.unanchoredJoinMinRelations")
+      .doc("Minimum number of relations in a reorderable region for the unanchored-join " +
+        "penalty to apply (guards only fire on star/snowflake-sized regions).")
+      .version("4.1.0")
+      .intConf
+      .createWithDefault(4)
+
+  val CASCADES_EARLY_DIMENSION_KEY_PUSHDOWN =
+    buildConf("spark.sql.cbo.cascades.earlyDimensionKeyPushdown")
+      .doc("When true, run a cost-based rule that copies selective dimension key values down " +
+        "under an Aggregate as a deduplicated semi-join (retaining the original multiplicity), " +
+        "so the fact is filtered before aggregation. Adapted from Sail's early_filter.propagate. " +
+        "OFF by default because it is not yet regression-tested.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
   }
@@ -7602,6 +7679,21 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
     getConf(SQLConf.CASCADES_RUNTIME_STATS_ENABLED)
 
   def cascadesRuntimeStatsPath: String = getConf(SQLConf.CASCADES_RUNTIME_STATS_PATH)
+
+  def cascadesEquiDomainNdvMerge: Boolean =
+    getConf(SQLConf.CASCADES_EQUI_DOMAIN_NDV_MERGE)
+  def cascadesCycleConsistentCardinality: Boolean =
+    getConf(SQLConf.CASCADES_CYCLE_CONSISTENT_CARDINALITY)
+  def cascadesThetaJoinNonSelective: Boolean =
+    getConf(SQLConf.CASCADES_THETA_JOIN_NON_SELECTIVE)
+  def cascadesResidualNonEquiSelectivity: Double =
+    getConf(SQLConf.CASCADES_RESIDUAL_NON_EQUI_SELECTIVITY)
+  def cascadesUnanchoredJoinPenaltyFactor: Double =
+    getConf(SQLConf.CASCADES_UNANCHORED_JOIN_PENALTY_FACTOR)
+  def cascadesUnanchoredJoinMinRelations: Int =
+    getConf(SQLConf.CASCADES_UNANCHORED_JOIN_MIN_RELATIONS)
+  def cascadesEarlyDimensionKeyPushdown: Boolean =
+    getConf(SQLConf.CASCADES_EARLY_DIMENSION_KEY_PUSHDOWN)
 
   def windowExecBufferInMemoryThreshold: Int = getConf(WINDOW_EXEC_BUFFER_IN_MEMORY_THRESHOLD)
 

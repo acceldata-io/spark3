@@ -932,7 +932,130 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
         Seq(top.left, top.right).exists { side =>
           !side.exists(_.isInstanceOf[Join]) && side.outputSet.contains(caZip)
         }
-      assert(addressIsLeaf, s"customer_address must remain the last join, got:\n$optimized")
+            assert(addressIsLeaf, s"customer_address must remain the last join, got:\n$optimized")
+    }
+  }
+
+  // =====================================================================
+  // Sail-adapted feature tests. These exercise the EXACT-stats path (full
+  // distinct counts present) — the configuration the thunder cluster runs —
+  // so they fail if a feature is wired only into the size-only branch.
+  // =====================================================================
+
+  test("unanchored-join penalty is structural: fires on exact stats, gated by anchor only") {
+    withCascadesEnabled {
+      val fk = attr("f.k").withNullability(false)
+      val fact = StatsTestPlan(outputList = Seq(fk), rowCount = 2000000L, size = Some(2000000L * 16L),
+        attributeStats = AttributeMap(Seq(fk -> rangeColumnStat(2000000, 0))))
+      val dims = (1 to 4).map { i =>
+        val k = attr(s"d$i.k").withNullability(false)
+        (StatsTestPlan(outputList = Seq(k), rowCount = 1000L, size = Some(8000L),
+          attributeStats = AttributeMap(Seq(k -> rangeColumnStat(1000, 0)))), 1L << i)
+      }
+      def dp(p: LogicalPlan, mask: Long): DPHypPlan =
+        DPHypPlan(mask, p, 0L, CascadesCost.Zero, AnyDistribution, AnyOrdering)
+      val leaves: Seq[LogicalPlan] = Seq(dims(0)._1, dims(1)._1, dims(2)._1, dims(3)._1, fact)
+      val edge = (0, HyperEdge(1L, 14L, Inner,
+        Seq(attr("d1.k") === attr("d2.k")), isCommutative = true), false)
+
+      // Default (factor 0.0): the guard is off.
+      assert(DPHypJoinReorder.unanchoredJoinPenalty(
+        dp(dims(0)._1, 1L), dp(dims(1)._1, 2L), 16L, leaves, Seq(edge), SQLConf.get) ==
+        CascadesCost.Zero)
+
+      withSQLConf(SQLConf.CASCADES_UNANCHORED_JOIN_PENALTY_FACTOR.key -> "8.0",
+        SQLConf.CASCADES_UNANCHORED_JOIN_MIN_RELATIONS.key -> "4") {
+        // Below the min-relation threshold: no penalty even though factor is 8.
+        assert(DPHypJoinReorder.unanchoredJoinPenalty(
+          dp(dims(0)._1, 1L), dp(dims(1)._1, 2L), 16L, leaves, Seq(edge), SQLConf.get).cpu == 0.0)
+        // 4-relation unanchored join (all NDV present => EXACT stats): penalty fires.
+        val chained: LogicalPlan = dims(1)._1
+          .join(dims(2)._1, Inner, Some(attr("d2.k") === attr("d3.k")))
+          .join(dims(3)._1, Inner, Some(attr("d3.k") === attr("d4.k")))
+        val p4 = DPHypJoinReorder.unanchoredJoinPenalty(
+          dp(dims(0)._1, 1L), dp(chained, 14L), 16L, leaves, Seq(edge), SQLConf.get)
+        assert(p4.cpu > 0.0, "structural unanchored penalty must fire with NDV present")
+        // A join that touches the anchor is never penalized.
+        assert(DPHypJoinReorder.unanchoredJoinPenalty(
+          dp(dims(0)._1, 1L), dp(fact, 16L), 16L, leaves, Seq(edge), SQLConf.get).cpu == 0.0)
+      }
+    }
+  }
+
+  test("cycle-consistent reduction shrinks cyclic subgraphs more than a chain (Sail adaptation)") {
+    // Independent key columns per edge so the cycle closes a NEW domain (like TPC-DS cycles:
+    // catalog_sales on cs_item_sk, inventory on inv_warehouse_sk, warehouse on w_warehouse_sk).
+    val a1 = attr("a.k1").withNullability(false)
+    val a3 = attr("a.k3").withNullability(false)
+    val b1 = attr("b.k1").withNullability(false)
+    val b2 = attr("b.k2").withNullability(false)
+    val c2 = attr("c.k2").withNullability(false)
+    val c3 = attr("c.k3").withNullability(false)
+    def leaf(ks: Seq[Attribute]): StatsTestPlan =
+      StatsTestPlan(
+        outputList = ks,
+        rowCount = 1000L,
+        size = Some(8000L),
+        attributeStats = AttributeMap(ks.map(k => k -> rangeColumnStat(100, 0))))
+    val l0 = leaf(Seq(a1, a3)); val l1 = leaf(Seq(b1, b2)); val l2 = leaf(Seq(c2, c3))
+    val e1 = HyperEdge(1L, 2L, Inner, Seq(a1 === b1), isCommutative = true)
+    val e2 = HyperEdge(2L, 4L, Inner, Seq(b2 === c2), isCommutative = true)
+    val e3 = HyperEdge(4L, 1L, Inner, Seq(c3 === a3), isCommutative = true)
+    val fChain = DPHypJoinReorder.cycleReductionFactor(Seq(l0, l1, l2), Seq(e1, e2), 7L)
+    val fTriangle = DPHypJoinReorder.cycleReductionFactor(Seq(l0, l1, l2), Seq(e1, e2, e3), 7L)
+    assert(fChain.isFinite && fChain > 0.0 && fChain < 1.0, s"chain must reduce, got $fChain")
+    assert(fTriangle.isFinite && fTriangle > 0.0 && fTriangle < 1.0,
+      s"triangle must reduce, got $fTriangle")
+    assert(fTriangle < fChain,
+      s"closing the cycle must add its own domain reduction, chain=$fChain triangle=$fTriangle")
+  }
+
+  test("equi-domain NDV fill: missing key NDV is borrowed from a same-domain peer (Sail)") {
+    val fk = attr("f.k").withNullability(false)
+    val dk = attr("d.k").withNullability(false)
+    val fact = StatsTestPlan(outputList = Seq(fk), rowCount = 1000000L, size = Some(16000000L),
+      attributeStats = AttributeMap[ColumnStat](Seq.empty))
+    val dim = StatsTestPlan(outputList = Seq(dk), rowCount = 1000L, size = Some(8000L),
+      attributeStats = AttributeMap[ColumnStat](Seq.empty))
+    def dp(p: LogicalPlan): DPHypPlan =
+      DPHypPlan(1L, p, 0L, CascadesCost.Zero, AnyDistribution, AnyOrdering)
+    val joinJ: Join = fact.join(dim, Inner, Some(fk === dk)).asInstanceOf[Join]
+    val outStats = Statistics(sizeInBytes = BigInt(100000000L), rowCount = Some(BigInt(10000000L)))
+    val without = DPHypJoinReorder.patchMissingKeyNdv(joinJ, outStats, dp(fact), dp(dim), Map.empty)
+    assert(without == outStats, "no domain -> stats must be untouched")
+    val withDomain = DPHypJoinReorder.patchMissingKeyNdv(
+      joinJ, outStats, dp(fact), dp(dim), Map(fk.exprId -> 500.0, dk.exprId -> 500.0))
+    assert(withDomain.rowCount.contains(BigInt(2000000L)),
+      s"domain NDV must re-estimate 1e6*1e3/500, got ${withDomain.rowCount}")
+  }
+
+  test("theta non-selective pricing and residual selectivity apply to the cost model (Sail)") {
+    val a = attr("t1.a").withNullability(false)
+    val b = attr("t2.b").withNullability(false)
+    val t1 = StatsTestPlan(outputList = Seq(a), rowCount = 1000L, size = Some(8000L),
+      attributeStats = AttributeMap[ColumnStat](Seq.empty))
+    val t2 = StatsTestPlan(outputList = Seq(b), rowCount = 2000L, size = Some(16000L),
+      attributeStats = AttributeMap[ColumnStat](Seq.empty))
+    val outStats = Statistics(sizeInBytes = BigInt(1000000L), rowCount = Some(BigInt(100000L)))
+
+    val thetaJ: Join = t1.join(t2, Inner, Some(a > b)).asInstanceOf[Join]
+    // Default (theta off): unchanged.
+    assert(DPHypJoinReorder.applyConfigurableSelectivity(
+      thetaJ, outStats, t1.stats, t2.stats, SQLConf.get) == outStats)
+    withSQLConf(SQLConf.CASCADES_THETA_JOIN_NON_SELECTIVE.key -> "true") {
+      val ns = DPHypJoinReorder.applyConfigurableSelectivity(
+        thetaJ, outStats, t1.stats, t2.stats, SQLConf.get)
+      assert(ns.rowCount.contains(BigInt(2000000L)),
+        s"theta must price as non-selective l*r, got ${ns.rowCount}")
+    }
+
+    // Residual: equi join with a residual predicate shrinks by the configured factor.
+    val equiJ: Join = t1.join(t2, Inner, Some(a === b && b > 10)).asInstanceOf[Join]
+    withSQLConf(SQLConf.CASCADES_RESIDUAL_NON_EQUI_SELECTIVITY.key -> "0.8") {
+      val rs = DPHypJoinReorder.applyConfigurableSelectivity(
+        equiJ, outStats, t1.stats, t2.stats, SQLConf.get)
+      assert(rs.rowCount.contains(BigInt((100000.0 * 0.8).toLong)),
+        s"residual 0.8 must shrink output, got ${rs.rowCount}")
     }
   }
 }

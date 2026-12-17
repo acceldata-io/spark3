@@ -714,11 +714,16 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
             java.lang.Long.bitCount(rightDP.nodeSet),
             conf,
             equiDomains))
-        case _ => None
+        case _ =>
+          // Exact-stats path: Spark's own join output statistics carry the real NDV-based
+          // estimate. Return them here so the Sail-adapted patches below apply uniformly on
+          // BOTH branches — Sail applies its machinery regardless of stats quality.
+          Some(rawJoin.stats)
       }
       var joinEffStatsOpt = preferObservedJoinStats(rawJoin, estimatedJoinStats)
       // Sail-adapted cycle-consistent cardinality (gated): re-derive the subgraph cardinality
       // from a spanning-forest reduction basis so a cyclic join's estimate is order-independent.
+      // Now fires on the exact-stats branch too (joinEffStatsOpt is always defined).
       if (conf.cascadesCycleConsistentCardinality && joinEffStatsOpt.isDefined) {
         val factor = cycleReductionFactor(leaves, allEdges, p1.nodeSet | p2.nodeSet)
         if (factor < 1.0) {
@@ -727,6 +732,13 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
             s.copy(rowCount = updated)
           }
         }
+      }
+      // Sail-adapted equivalence-domain NDV fill: when an equi key has no distinct count on
+      // either side but a same-domain peer does, re-estimate the join with the domain NDV.
+      // Applies on either branch so unanalysed/varchar keys degrade like Sail (has_domain_bound)
+      // instead of being skipped whenever the rest of the query has stats.
+      if (conf.cascadesEquiDomainNdvMerge && equiDomains.nonEmpty && joinEffStatsOpt.isDefined) {
+        joinEffStatsOpt = joinEffStatsOpt.map(patchMissingKeyNdv(rawJoin, _, leftDP, rightDP, equiDomains))
       }
       val (joinCost, outDist, outOrder) = estimatePhysicalJoinCost(
         rawJoin, leftDP, rightDP, conf, weights, joinEffStatsOpt)
@@ -868,7 +880,8 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
       : (CascadesCost, DistributionSpec, OrderingSpec) = {
     val leftStats = leftDP.effectiveStats.getOrElse(join.left.stats)
     val rightStats = rightDP.effectiveStats.getOrElse(join.right.stats)
-    val outStats = overrideOutStats.getOrElse(join.stats)
+    val outStats = applyConfigurableSelectivity(
+      join, overrideOutStats.getOrElse(join.stats), leftStats, rightStats, conf)
 
     join match {
       case ExtractEquiJoinKeys(jt, leftKeys, rightKeys, _, _, _, _, _) =>
@@ -1275,7 +1288,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
    * Largest equi-join distinct count present on both sides. Matches Spark's rule of using
    * one key's NDV as the denominator rather than multiplying every key's NDV.
    */
-  private def maxEquiNdv(
+  private[cascades] def maxEquiNdv(
       join: Join,
       left: Statistics,
       right: Statistics,
@@ -1612,11 +1625,13 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
 
   /**
    * Sail's graph-level unanchored-join guard (generalizes the narrow `deferUnfilteredDimension`):
-   * a low-confidence join that is disjoint from the fact anchors is inflated so DPHyp does not
-   * pull a speculative many-to-many intermediate before the anchor join filters it. The penalty
-   * is scaled by the smaller input row count so it only bites when an explosion is possible.
+   * a join that is disjoint from the fact anchors is inflated so DPHyp does not pull a
+   * speculative many-to-many intermediate before the anchor join filters it. The guard is
+   * STRUCTURAL (Sail applies it to any unanchored join): it no longer requires missing NDV, so
+   * it fires on the exact-stats branch too. Missing NDV only UPGRADES the penalty via the
+   * many-to-many chord exposure term. Scaled by the smaller input row count.
    */
-  private def unanchoredJoinPenalty(
+  private[cascades] def unanchoredJoinPenalty(
       left: DPHypPlan,
       right: DPHypPlan,
       anchorMask: Long,
@@ -1630,13 +1645,90 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
     if (java.lang.Long.bitCount(union) < conf.cascadesUnanchoredJoinMinRelations) {
       return CascadesCost.Zero
     }
-    if (!connectingEdges.exists { case (_, e, _) => edgeIsLowConfidence(leaves, e) }) {
-      return CascadesCost.Zero
+    val lRows = statsOf(left).rowCount.map(_.toDouble).getOrElse(1000.0)
+    val rRows = statsOf(right).rowCount.map(_.toDouble).getOrElse(1000.0)
+    val base = math.max(1.0, math.min(lRows, rRows) * factor)
+    val lowConf = connectingEdges.exists { case (_, e, _) => edgeIsLowConfidence(leaves, e) }
+    val chordBoost = if (lowConf) math.max(1.0, math.min(lRows, rRows) * 0.1 * factor) else 0.0
+    CascadesCost(cpu = base + chordBoost, memory = 0.0, network = 0.0, io = 0.0)
+  }
+
+  /** Effective row count of a subplan: heuristic effectiveStats if present, else its own stats. */
+  private def statsOf(dp: DPHypPlan): Statistics = dp.effectiveStats.getOrElse(dp.plan.stats)
+
+  /**
+   * Sail-adapted conservative selectivity constants, applied to EVERY physical join candidate so
+   * the exact-stats branch costs identical to the size-only branch (Sail uses one estimator):
+   * <ul>
+   *   <li>`cascadesThetaJoinNonSelective`: a purely non-equi (theta) join is priced as
+   *       NON-selective (output = l * r) instead of an optimistic shrink.</li>
+   *   <li>`cascadesResidualNonEquiSelectivity`: each residual non-equi predicate on an equi join
+   *       shrinks the output by this factor; only applied when set away from the 0.33 default so
+   *       base behavior is unchanged.</li>
+   * </ul>
+   */
+  private[cascades] def applyConfigurableSelectivity(
+      join: Join,
+      outStats: Statistics,
+      leftStats: Statistics,
+      rightStats: Statistics,
+      conf: SQLConf): Statistics = {
+    var rowsOut = outStats.rowCount.map(_.toDouble)
+    join match {
+      case ExtractEquiJoinKeys(_, lKeys, _, nonEquiOpt, _, _, _, _) =>
+        val nonEquiCnt = nonEquiOpt.map(splitConjunctivePredicates(_).size).getOrElse(0)
+        val resid = conf.cascadesResidualNonEquiSelectivity
+        if (math.abs(resid - 0.33) > 1e-9 && nonEquiCnt > 0 && rowsOut.isDefined) {
+          rowsOut = rowsOut.map(_ * math.pow(resid, nonEquiCnt.toDouble))
+        }
+      case _ =>
+        if (conf.cascadesThetaJoinNonSelective && rowsOut.isDefined) {
+          val l = leftStats.rowCount.map(_.toDouble).getOrElse(1000.0)
+          val r = rightStats.rowCount.map(_.toDouble).getOrElse(1000.0)
+          rowsOut = Some(l * r)
+        }
     }
-    val rows = math.min(
-      left.effectiveStats.flatMap(_.rowCount).map(_.toDouble).getOrElse(1000.0),
-      right.effectiveStats.flatMap(_.rowCount).map(_.toDouble).getOrElse(1000.0))
-    CascadesCost(cpu = math.max(1.0, rows * factor), memory = 0.0, network = 0.0, io = 0.0)
+    val original = outStats.rowCount.map(_.toDouble).getOrElse(0.0)
+    rowsOut match {
+      case Some(ro) if math.abs(ro - original) > 1e-9 =>
+        outStats.copy(rowCount = Some(BigInt(math.max(1L, ro.toLong))))
+      case _ => outStats
+    }
+  }
+
+  /** NDV present for an attribute on a subplan (heuristic effectiveStats preferred). */
+  private def ndvIn(dp: DPHypPlan, attr: Attribute): Option[BigInt] = knownNdv(statsOf(dp), attr)
+
+  /**
+   * Sail-adapted equivalence-domain NDV fill: when an equi key lacks a distinct count on BOTH
+   * sides but the equivalence domain has a member (Sail's `has_domain_bound`), re-estimate the
+   * join output with the domain NDV. Fires only when the plain per-key lookup is empty, so
+   * fully-analysed joins are untouched.
+   */
+  private[cascades] def patchMissingKeyNdv(
+      join: Join,
+      outStats: Statistics,
+      left: DPHypPlan,
+      right: DPHypPlan,
+      equiDomains: Map[ExprId, Double]): Statistics = {
+    join match {
+      case ExtractEquiJoinKeys(_, leftKeys, rightKeys, _, _, _, _, _) =>
+        val anyMissing = leftKeys.zip(rightKeys).exists {
+          case (l: Attribute, r: Attribute) =>
+            ndvIn(left, l).isEmpty && ndvIn(right, r).isEmpty && equiDomains.contains(l.exprId)
+          case _ => false
+        }
+        if (!anyMissing) return outStats
+        maxEquiNdv(join, statsOf(left), statsOf(right), equiDomains) match {
+          case Some(ndv) if ndv > 1.0 && outStats.rowCount.isDefined =>
+            val l = statsOf(left).rowCount.map(_.toDouble).getOrElse(1000.0)
+            val r = statsOf(right).rowCount.map(_.toDouble).getOrElse(1000.0)
+            val est = math.max(1.0, (l * r) / ndv)
+            outStats.copy(rowCount = Some(BigInt(math.min(est.toLong, Long.MaxValue))))
+          case _ => outStats
+        }
+      case _ => outStats
+    }
   }
 
   /**
@@ -1645,7 +1737,7 @@ object DPHypJoinReorder extends PredicateHelper with Logging {
    * product of independent domain reductions exactly once — so a cyclic subplan's estimated size
    * does not depend on which edge closed a cycle first. Returns a multiplier in (0, 1].
    */
-  private def cycleReductionFactor(
+  private[cascades] def cycleReductionFactor(
       leaves: Seq[LogicalPlan],
       edges: Seq[HyperEdge],
       returnableMask: Long): Double = {

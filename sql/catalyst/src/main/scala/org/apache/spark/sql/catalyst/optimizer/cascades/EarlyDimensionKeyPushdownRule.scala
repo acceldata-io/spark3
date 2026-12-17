@@ -18,7 +18,7 @@
 package org.apache.spark.sql.catalyst.optimizer.cascades
 
 import org.apache.spark.internal.Logging
-import org.apache.spark.sql.catalyst.expressions.{Attribute, EqualTo, Expression}
+import org.apache.spark.sql.catalyst.expressions.{And, Attribute, EqualTo, Expression}
 import org.apache.spark.sql.catalyst.planning.ExtractEquiJoinKeys
 import org.apache.spark.sql.catalyst.plans.Inner
 import org.apache.spark.sql.catalyst.plans.logical.{Aggregate, Filter, Join, JoinHint, LeafNode, LogicalPlan, Project}
@@ -81,8 +81,9 @@ object EarlyDimensionKeyPushdownRule extends Logging {
     joinOpt match {
       case Some(j @ ExtractEquiJoinKeys(
             Inner, leftKeys, rightKeys, None, _, left, right, JoinHint.NONE))
-          if leftKeys.length == 1 && rightKeys.length == 1 &&
-            leftKeys.head.isInstanceOf[Attribute] && rightKeys.head.isInstanceOf[Attribute] =>
+          if leftKeys.nonEmpty && rightKeys.length == leftKeys.length &&
+            leftKeys.forall(_.isInstanceOf[Attribute]) &&
+            rightKeys.forall(_.isInstanceOf[Attribute]) =>
         val dimSide = if (isSingleFilteredLeaf(right)) {
           right
         } else if (isSingleFilteredLeaf(left)) {
@@ -91,23 +92,28 @@ object EarlyDimensionKeyPushdownRule extends Logging {
           return None
         }
         val factSide = if (dimSide eq right) left else right
-        val (factKey, dimKey) =
-          if (dimSide eq right) (leftKeys.head, rightKeys.head) else (rightKeys.head, leftKeys.head)
-        val factKeyAttr = factKey.asInstanceOf[Attribute]
-        val dimKeyAttr = dimKey.asInstanceOf[Attribute]
+        // Composite keys supported: the dedup set is over ALL dimension keys so multi-column
+        // fact keys (e.g. q23a `(cs_item_sk, cs_order_number)`) reduce correctly.
+        val (factKeys, dimKeys) =
+          if (dimSide eq right) (leftKeys, rightKeys) else (rightKeys, leftKeys)
+        val factKeyAttrs = factKeys.map(_.asInstanceOf[Attribute])
+        val dimKeyAttrs = dimKeys.map(_.asInstanceOf[Attribute])
 
         // Strip Project/Filter to find the underlying leaf for size checks (rewrite keeps them).
         val filteredDim = dimSide
-        if (!isBeneficial(factSide, filteredDim, dimKeyAttr, conf)) return None
+        if (!isBeneficial(factSide, filteredDim, dimKeyAttrs.head, conf)) return None
 
-        // dedupDim = SELECT DISTINCT dimKey FROM filteredDim.
+        // dedupDim = SELECT DISTINCT dimKeys FROM filteredDim.
         val dedupDim = Aggregate(
-          groupingExpressions = Seq(dimKeyAttr),
-          aggregateExpressions = Seq(dimKeyAttr),
+          groupingExpressions = dimKeyAttrs.toSeq,
+          aggregateExpressions = dimKeyAttrs.toSeq,
           child = filteredDim)
 
-        // factSemi = fact LEFT SEMI JOIN dedupDim ON factKey = dimKey.
-        val semiCond = Some(EqualTo(factKeyAttr, dimKeyAttr): Expression)
+        // factSemi = fact LEFT SEMI JOIN dedupDim ON factKeys = dimKeys (AND of the equalities).
+        val semiCond = Some(
+          factKeyAttrs.zip(dimKeyAttrs)
+            .map { case (f, d) => EqualTo(f, d): Expression }
+            .reduce(And))
         val factSemi =
           Join(factSide, dedupDim, org.apache.spark.sql.catalyst.plans.LeftSemi,
             semiCond, JoinHint.NONE)

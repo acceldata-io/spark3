@@ -1058,4 +1058,35 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
         s"residual 0.8 must shrink output, got ${rs.rowCount}")
     }
   }
+
+  test("scan-bound-star guard keeps the written order on a single-fact star (Sail adaptation)") {
+    // Structural guard: a single large fact joined to tiny dims must NOT be reordered when
+    // skipScanBoundReorder is on, because Spark's InjectRuntimeFilter sizes runtime Bloom
+    // filters from planner estimates and reordering collapses them onto the big scan.
+    val fk = attr("f.k").withNullability(false)
+    val d1k = attr("d1.k").withNullability(false)
+    val d2k = attr("d2.k").withNullability(false)
+    def leaf(attrs: Seq[Attribute], rows: Long, bytes: Long): StatsTestPlan =
+      StatsTestPlan(attrs, rows, AttributeMap(attrs.map(k => k -> rangeColumnStat(1000000, 0))), Some(bytes))
+    val fact = leaf(Seq(fk), 2000000000L, 100L << 30)
+    val d1 = leaf(Seq(d1k), 1000L, 1L << 20)
+    val d2 = leaf(Seq(d2k), 1000L, 1L << 20)
+    val written = fact.join(d1, Inner, Some(fk === d1k)).join(d2, Inner, Some(d1k === d2k))
+    val leaves = Seq(fact, d1, d2)
+
+    // Classification is structural: one big + two tiny -> star; refuses to fire otherwise.
+    withCascadesEnabled {
+      withSQLConf(SQLConf.CASCADES_SKIP_SCAN_BOUND_REORDER.key -> "true") {
+        assert(CascadesLogicalOptimizer.isScanBoundStar(leaves),
+          "1-fact + 2 tiny dims must be classified as scan-bound")
+        val optimized = CascadesLogicalOptimizer.apply(written)
+        assert(joinConditionOrder(optimized) == joinConditionOrder(written),
+          s"single-fact star must keep the written order under the guard, got:\n$optimized")
+      }
+      // Two comparable relations must NOT be classified as scan-bound (multi-fact stays reorderable).
+      val big2 = leaf(Seq(attr("g.k").withNullability(false)), 2000000000L, 80L << 30)
+      assert(!CascadesLogicalOptimizer.isScanBoundStar(Seq(fact, big2, d1)),
+        "two large relations must not be classified as scan-bound")
+    }
+  }
 }

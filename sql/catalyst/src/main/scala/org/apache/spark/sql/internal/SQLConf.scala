@@ -3910,6 +3910,30 @@ object SQLConf {
       .booleanConf
       .createWithDefault(false)
 
+  val CASCADES_SKIP_SCAN_BOUND_REORDER =
+    buildConf("spark.sql.cbo.cascades.skipScanBoundReorder")
+      .doc("When true, the Cascades join reorder is SKIPPED for 'scan-bound star' regions: " +
+        "a single large fact relation joined to one or more much smaller dimension tables. " +
+        "Spark's InjectRuntimeFilter rule sizes and injects runtime Bloom filters from the " +
+        "planner's cardinality estimates, so reordering these shapes (and the CBO's tighter " +
+        "estimates) can shrink or drop the filters onto the big fact scan and make it 2-6x " +
+        "slower. The written join order is already near-optimal for single-fact stars, so " +
+        "skipping reorder recovers vanilla behaviour there. OFF by default.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CASCADES_SKIP_SCAN_BOUND_FACT_FRACTION =
+    buildConf("spark.sql.cbo.cascades.skipScanBoundFactFraction")
+      .doc("A leaf whose size is at most this fraction of the largest relation in the region " +
+        "is treated as a 'dimension' for the scan-bound-star guard. If (with skipScanBoundReorder) " +
+        "exactly one relation is larger than the threshold and at least one relation is at or " +
+        "below it, the region is classified as scan-bound and reordering is skipped.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(f => f > 0.0 && f <= 1.0, "fraction must be in (0, 1]")
+      .createWithDefault(0.1)
+
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
   }
@@ -7674,6 +7698,12 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
 
   def cascadesParquetFooterStatsMaxFiles: Int =
     getConf(SQLConf.CASCADES_PARQUET_FOOTER_STATS_MAX_FILES)
+
+  def cascadesSkipScanBoundReorder: Boolean =
+    getConf(SQLConf.CASCADES_SKIP_SCAN_BOUND_REORDER)
+
+  def cascadesSkipScanBoundFactFraction: Double =
+    getConf(SQLConf.CASCADES_SKIP_SCAN_BOUND_FACT_FRACTION)
 
   def cascadesRuntimeStatsEnabled: Boolean =
     getConf(SQLConf.CASCADES_RUNTIME_STATS_ENABLED)

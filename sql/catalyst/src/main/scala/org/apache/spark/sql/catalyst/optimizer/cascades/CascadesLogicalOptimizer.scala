@@ -673,19 +673,28 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
 
     val result = DPHypJoinReorder.buildHyperGraph(preparedPlan) match {
       case Some((leaves, edges)) if DPHypJoinReorder.hasExactJoinStats(leaves, edges) =>
-        val isPureInner = edges.forall(_.joinType.isInstanceOf[InnerLike])
-        val reorderedOpt =
-          if (isPureInner && leaves.size <= conf.cascadesJoinReorderExhaustiveThreshold) {
-            // Tier 1: Full Cascades Memo + TaskScheduler + Physical Property Enforcement
-            CascadesMemoJoinReorder
-              .optimize(leaves, edges.flatMap(_.conditions), preparedPlan, expectedOutput, conf)
-              .orElse(DPHypJoinReorder.reorder(
-                leaves, edges, expectedOutput, conf, preparedPlan))
-          } else {
-            // Tier 2 & 3: DPHyp hypergraph DP (with non-inner conflict rules) or Greedy fallback
-            DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf, preparedPlan)
-          }
-        reorderedOpt.getOrElse(plan)
+        if (conf.cascadesSkipScanBoundReorder && isScanBoundStar(leaves)) {
+          // Scan-bound-star guard: a single large fact joined to much smaller dims. These shapes
+          // are already near-optimal in the written order, and Spark's InjectRuntimeFilter rule
+          // sizes runtime Bloom filters from the planner's estimates — reordering (and the CBO's
+          // tighter estimates) can shrink or drop those filters onto the big fact scan and make
+          // the query 2-6x slower. Skip reorder to keep vanilla behaviour there.
+          plan
+        } else {
+          val isPureInner = edges.forall(_.joinType.isInstanceOf[InnerLike])
+          val reorderedOpt =
+            if (isPureInner && leaves.size <= conf.cascadesJoinReorderExhaustiveThreshold) {
+              // Tier 1: Full Cascades Memo + TaskScheduler + Physical Property Enforcement
+              CascadesMemoJoinReorder
+                .optimize(leaves, edges.flatMap(_.conditions), preparedPlan, expectedOutput, conf)
+                .orElse(DPHypJoinReorder.reorder(
+                  leaves, edges, expectedOutput, conf, preparedPlan))
+            } else {
+              // Tier 2 & 3: DPHyp hypergraph DP (with non-inner conflict rules) or Greedy fallback
+              DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf, preparedPlan)
+            }
+          reorderedOpt.getOrElse(plan)
+        }
 
       case _ =>
         // A distinct count is missing on some equijoin, or the keys are not bare columns
@@ -695,6 +704,27 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
         plan
     }
     markOrdered(result)
+  }
+
+  /**
+   * Scan-bound-star guard predicate. Returns true when the reorderable region is a single large
+   * 'fact' relation joined to one or more much smaller dimension tables. Classification is purely
+   * structural (relative byte sizes), so it is stats-independent and cannot be polluted by NDV
+   * estimates. Requires every leaf to carry a positive size; if any leaf has no size estimate we
+   * refuse to classify (guard does not fire).
+   */
+  private[cascades] def isScanBoundStar(leaves: Seq[LogicalPlan]): Boolean = {
+    if (leaves.size < 2) {
+      return false
+    }
+    val sizes: Seq[Double] = leaves.map(l => l.stats.sizeInBytes.toDouble)
+    if (sizes.exists(_ <= 0.0) || sizes.forall(s => java.lang.Double.isNaN(s) || s <= 0.0)) {
+      return false
+    }
+    val maxSize = sizes.max
+    val frac = conf.cascadesSkipScanBoundFactFraction
+    // Exactly one relation strictly above frac*max -> one fact, all others small dims.
+    sizes.count(_ > maxSize * frac) == 1
   }
 
   private def markOrdered(plan: LogicalPlan): LogicalPlan = plan match {

@@ -3934,6 +3934,29 @@ object SQLConf {
       .checkValue(f => f > 0.0 && f <= 1.0, "fraction must be in (0, 1]")
       .createWithDefault(0.1)
 
+  val CASCADES_RUNTIME_FILTER_AWARE_GUARD =
+    buildConf("spark.sql.cbo.cascades.runtimeFilterAwareGuard")
+      .doc("Precise Bloom-runtime-filter-aware reorder guard. When true, before keeping a " +
+        "reordered plan the optimizer compares the predicted InjectRuntimeFilter benefit on the " +
+        "written vs the reordered join tree, and discards the reorder if the candidate loses " +
+        "runtime-filter benefit on a dominant-fact scan. Spark sizes runtime Bloom filters from " +
+        "the filter-source subplan's estimated row count, so the CBO's tighter estimates can " +
+        "shrink those filters onto the big scan and slow a query 2-6x. Unlike the structural " +
+        "scan-bound-star guard, this also prices the filters, so reorders that keep equal filter " +
+        "benefit (e.g. a pure ordering win like q98) are allowed. OFF by default.")
+      .version("4.1.0")
+      .booleanConf
+      .createWithDefault(false)
+
+  val CASCADES_RUNTIME_FILTER_GUARD_MARGIN =
+    buildConf("spark.sql.cbo.cascades.runtimeFilterGuardMargin")
+      .doc("Guard fires when the reordered tree's predicted runtime-filter benefit falls below " +
+        "this fraction of the written tree's benefit.")
+      .version("4.1.0")
+      .doubleConf
+      .checkValue(f => f > 0.0 && f <= 1.0, "margin must be in (0, 1]")
+      .createWithDefault(0.9)
+
   private def isValidTimezone(zone: String): Boolean = {
     Try { DateTimeUtils.getZoneId(zone) }.isSuccess
   }
@@ -7704,6 +7727,12 @@ class SQLConf extends Serializable with Logging with SqlApiConf {
 
   def cascadesSkipScanBoundFactFraction: Double =
     getConf(SQLConf.CASCADES_SKIP_SCAN_BOUND_FACT_FRACTION)
+
+  def cascadesRuntimeFilterAwareGuard: Boolean =
+    getConf(SQLConf.CASCADES_RUNTIME_FILTER_AWARE_GUARD)
+
+  def cascadesRuntimeFilterGuardMargin: Double =
+    getConf(SQLConf.CASCADES_RUNTIME_FILTER_GUARD_MARGIN)
 
   def cascadesRuntimeStatsEnabled: Boolean =
     getConf(SQLConf.CASCADES_RUNTIME_STATS_ENABLED)

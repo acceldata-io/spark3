@@ -1089,4 +1089,25 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
         "two large relations must not be classified as scan-bound")
     }
   }
+
+  test("runtime-filter benefit proxy prices selective bloom sources (precise guard)") {
+    // A dim subtree with a selective Filter is a bloom-eligible source and contributes its
+    // estimated row count; an unfiltered dim contributes none (Spark's InjectRuntimeFilter only
+    // creates a bloom when the creation side has a selective predicate).
+    val fk = attr("f.k").withNullability(false)
+    val dk = attr("d.k").withNullability(false)
+    def leaf(attrs: Seq[Attribute], rows: Long): LogicalPlan =
+      StatsTestPlan(attrs, rows, AttributeMap(attrs.map(k => k -> rangeColumnStat(rows.toInt, 0))), Some(rows * 10))
+    val fact: LogicalPlan = leaf(Seq(fk), 2000000000L)
+    val dimFiltered: LogicalPlan = Filter(fk === dk, leaf(Seq(dk), 3000L))
+    val dimNoFilter: LogicalPlan = leaf(Seq(dk), 3000L)
+    val joinFiltered = fact.join(dimFiltered, Inner, Some(fk === dk))
+    val joinNoFilter = fact.join(dimNoFilter, Inner, Some(fk === dk))
+    val bf = CascadesLogicalOptimizer.runtimeFilterBenefit(joinFiltered)
+    val bn = CascadesLogicalOptimizer.runtimeFilterBenefit(joinNoFilter)
+    assert(bf >= 3000.0, s"selective dim must contribute benefit, got $bf")
+    assert(bn == 0.0, s"unfiltered dim must contribute none, got $bn")
+    // The big fact side (no filter) contributes nothing.
+    assert(CascadesLogicalOptimizer.runtimeFilterBenefit(fact) == 0.0)
+  }
 }

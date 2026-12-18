@@ -24,7 +24,7 @@ import org.apache.spark.sql.catalyst.expressions.{And, Ascending, Attribute, Att
 import org.apache.spark.sql.catalyst.optimizer.{BuildLeft, BuildRight, BuildSide, PushDownPredicates}
 import org.apache.spark.sql.catalyst.planning.ExtractEquiJoinKeys
 import org.apache.spark.sql.catalyst.plans.{Inner, InnerLike, JoinType}
-import org.apache.spark.sql.catalyst.plans.logical.{Aggregate, Filter, Join, JoinHint, LogicalPlan, Project}
+import org.apache.spark.sql.catalyst.plans.logical.{Aggregate, Join, JoinHint, LogicalPlan, Project}
 import org.apache.spark.sql.catalyst.rules.Rule
 import org.apache.spark.sql.catalyst.trees.TreePattern.{AGGREGATE, JOIN}
 import org.apache.spark.sql.internal.SQLConf
@@ -631,7 +631,7 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
     }
 
     // Step 2: Cost-Based Eager Aggregation Pushdown
-    val aggRewritten = if (conf.cascadesEagerAggregateEnabled) {
+    if (conf.cascadesEagerAggregateEnabled) {
       joinReordered.transformUpWithPruning(_.containsPattern(AGGREGATE), ruleId) {
         case agg: Aggregate =>
           EagerAggregateRule.tryPushDown(agg, conf).getOrElse(agg)
@@ -639,20 +639,6 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
     } else {
       joinReordered
     }
-
-    // Step 3 (Sail-adapted, gated): copy selective dimension key values down below an Aggregate
-    // as a deduplicated LeftSemi reduction of the fact, before feeding the join (see
-    // EarlyDimensionKeyPushdownRule). Runs after eager-agg so it sees the final aggregate shape.
-    val dimensionReduced = if (conf.cascadesEarlyDimensionKeyPushdown) {
-      aggRewritten.transformUpWithPruning(_.containsPattern(AGGREGATE), ruleId) {
-        case agg: Aggregate =>
-          EarlyDimensionKeyPushdownRule.tryPushDown(agg, conf).getOrElse(agg)
-      }
-    } else {
-      aggRewritten
-    }
-
-    dimensionReduced
   }
 
   private def optimizeJoinSubtree(
@@ -673,33 +659,28 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
 
     val result = DPHypJoinReorder.buildHyperGraph(preparedPlan) match {
       case Some((leaves, edges)) if DPHypJoinReorder.hasExactJoinStats(leaves, edges) =>
-        val isPureInner = edges.forall(_.joinType.isInstanceOf[InnerLike])
-        val reorderedOpt =
-          if (isPureInner && leaves.size <= conf.cascadesJoinReorderExhaustiveThreshold) {
-            // Tier 1: Full Cascades Memo + TaskScheduler + Physical Property Enforcement
-            CascadesMemoJoinReorder
-              .optimize(leaves, edges.flatMap(_.conditions), preparedPlan, expectedOutput, conf)
-              .orElse(DPHypJoinReorder.reorder(
-                leaves, edges, expectedOutput, conf, preparedPlan))
-          } else {
-            // Tier 2 & 3: DPHyp hypergraph DP (with non-inner conflict rules) or Greedy fallback
-            DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf, preparedPlan)
-          }
-        // Structural guard: a single large fact joined to much smaller dims are already
-        // near-optimal in the written order, and Spark's InjectRuntimeFilter rule sizes runtime
-        // Bloom filters from the planner's estimates — reordering (and the CBO's tighter
-        // estimates) can shrink or drop those filters onto the big fact scan and make the query
-        // 2-6x slower.
-        val structuralSkip = conf.cascadesSkipScanBoundReorder && isScanBoundStar(leaves)
-        // Precise bloom-aware guard: refuse a reorder that would lose predicted runtime-filter
-        // benefit on the scan. Compare the written vs the candidate tree's predicted benefit.
-        // Unlike the structural guard this also prices the filter, so a reorder that keeps equal
-        // benefit (e.g. a pure ordering/agg win like q98) is still allowed.
-        val preciseSkip = conf.cascadesRuntimeFilterAwareGuard &&
-          reorderedOpt.isDefined &&
-          runtimeFilterBenefit(preparedPlan) * conf.cascadesRuntimeFilterGuardMargin >
-            runtimeFilterBenefit(reorderedOpt.get)
-        if (structuralSkip || preciseSkip) plan else reorderedOpt.getOrElse(plan)
+        // Scan-bound-star guard (retained, ON by default): a single large fact joined to much
+        // smaller dims is already near-optimal in the written order, and Spark's InjectRuntimeFilter
+        // rule sizes runtime Bloom filters from the planner's estimates — reordering (and the CBO's
+        // tighter estimates) can shrink or drop those filters onto the big fact scan and make the
+        // query 2-6x slower. Skip reorder to keep vanilla behaviour there.
+        if (conf.cascadesSkipScanBoundReorder && isScanBoundStar(leaves)) {
+          plan
+        } else {
+          val isPureInner = edges.forall(_.joinType.isInstanceOf[InnerLike])
+          val reorderedOpt =
+            if (isPureInner && leaves.size <= conf.cascadesJoinReorderExhaustiveThreshold) {
+              // Tier 1: Full Cascades Memo + TaskScheduler + Physical Property Enforcement
+              CascadesMemoJoinReorder
+                .optimize(leaves, edges.flatMap(_.conditions), preparedPlan, expectedOutput, conf)
+                .orElse(DPHypJoinReorder.reorder(
+                  leaves, edges, expectedOutput, conf, preparedPlan))
+            } else {
+              // Tier 2 & 3: DPHyp hypergraph DP (with non-inner conflict rules) or Greedy fallback
+              DPHypJoinReorder.reorder(leaves, edges, expectedOutput, conf, preparedPlan)
+            }
+          reorderedOpt.getOrElse(plan)
+        }
 
       case _ =>
         // A distinct count is missing on some equijoin, or the keys are not bare columns
@@ -730,36 +711,6 @@ object CascadesLogicalOptimizer extends Rule[LogicalPlan] with PredicateHelper w
     val frac = conf.cascadesSkipScanBoundFactFraction
     // Exactly one relation strictly above frac*max -> one fact, all others small dims.
     sizes.count(_ > maxSize * frac) == 1
-  }
-
-  /**
-   * Predicted InjectRuntimeFilter benefit of a join tree. Spark's runtime-Bloom rule injects a
-   * filter on the big (application) side when the small (creation) side carries a selective
-   * predicate, and sizes the bloom from the creation side's estimated row count. This proxy sums,
-   * over every join, the estimated row count of any child subtree that contains a selective
-   * Filter — a stand-in for 'how much filtering the fact scan would get'. Comparing this across
-   * the written and the reordered tree lets the optimizer refuse reorders that would shrink or
-   * drop those filters, while allowing reorders that keep equal benefit.
-   */
-  private[cascades] def runtimeFilterBenefit(plan: LogicalPlan): Double = {
-    var benefit = 0.0
-    plan.foreachUp {
-      case Join(l, r, _, Some(_), _) =>
-        benefit += filterSourceScore(l) + filterSourceScore(r)
-      case _ =>
-    }
-    benefit
-  }
-
-  private def filterSourceScore(side: LogicalPlan): Double = {
-    // A runtime filter is worthwhile only when the creation side has a selective filter and a
-    // known (non-negative) row count; the estimated row count doubles as the bloom's expected
-    // item count (bigger = more filter capacity, fewer false positives).
-    if (side.exists(_.isInstanceOf[Filter])) {
-      side.stats.rowCount.filter(_.signum >= 0).map(_.toDouble).getOrElse(0.0)
-    } else {
-      0.0
-    }
   }
 
   private def markOrdered(plan: LogicalPlan): LogicalPlan = plan match {

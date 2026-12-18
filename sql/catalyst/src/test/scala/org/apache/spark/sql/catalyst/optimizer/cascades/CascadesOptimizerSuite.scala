@@ -176,6 +176,7 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
 
   test("Cascades Memo reorders 3-way inner join using physical-aware cost model") {
     withCascadesEnabled {
+      withSQLConf(SQLConf.CASCADES_SKIP_SCAN_BOUND_REORDER.key -> "false") {
       val originalPlan =
         t1.join(t2).join(t3).where(
           (nameToAttr("t1.k-1-2") === nameToAttr("t2.k-1-5")) &&
@@ -191,6 +192,7 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
       val bottomLeaves = bottomJoin.collect { case s: StatsTestPlan => s }.toSet
       assert(bottomLeaves == Set(t1, t3),
         s"Expected bottom join to combine t1 and t3, got: $optimized")
+      }
     }
   }
 
@@ -932,182 +934,36 @@ class CascadesOptimizerSuite extends PlanTest with StatsEstimationTestBase with 
         Seq(top.left, top.right).exists { side =>
           !side.exists(_.isInstanceOf[Join]) && side.outputSet.contains(caZip)
         }
-            assert(addressIsLeaf, s"customer_address must remain the last join, got:\n$optimized")
+      assert(addressIsLeaf, s"customer_address must remain the last join, got:\n$optimized")
     }
   }
 
-  // =====================================================================
-  // Sail-adapted feature tests. These exercise the EXACT-stats path (full
-  // distinct counts present) — the configuration the thunder cluster runs —
-  // so they fail if a feature is wired only into the size-only branch.
-  // =====================================================================
-
-  test("unanchored-join penalty is structural: fires on exact stats, gated by anchor only") {
-    withCascadesEnabled {
-      val fk = attr("f.k").withNullability(false)
-      val fact = StatsTestPlan(outputList = Seq(fk), rowCount = 2000000L, size = Some(2000000L * 16L),
-        attributeStats = AttributeMap(Seq(fk -> rangeColumnStat(2000000, 0))))
-      val dims = (1 to 4).map { i =>
-        val k = attr(s"d$i.k").withNullability(false)
-        (StatsTestPlan(outputList = Seq(k), rowCount = 1000L, size = Some(8000L),
-          attributeStats = AttributeMap(Seq(k -> rangeColumnStat(1000, 0)))), 1L << i)
-      }
-      def dp(p: LogicalPlan, mask: Long): DPHypPlan =
-        DPHypPlan(mask, p, 0L, CascadesCost.Zero, AnyDistribution, AnyOrdering)
-      val leaves: Seq[LogicalPlan] = Seq(dims(0)._1, dims(1)._1, dims(2)._1, dims(3)._1, fact)
-      val edge = (0, HyperEdge(1L, 14L, Inner,
-        Seq(attr("d1.k") === attr("d2.k")), isCommutative = true), false)
-
-      // Default (factor 0.0): the guard is off.
-      assert(DPHypJoinReorder.unanchoredJoinPenalty(
-        dp(dims(0)._1, 1L), dp(dims(1)._1, 2L), 16L, leaves, Seq(edge), SQLConf.get) ==
-        CascadesCost.Zero)
-
-      withSQLConf(SQLConf.CASCADES_UNANCHORED_JOIN_PENALTY_FACTOR.key -> "8.0",
-        SQLConf.CASCADES_UNANCHORED_JOIN_MIN_RELATIONS.key -> "4") {
-        // Below the min-relation threshold: no penalty even though factor is 8.
-        assert(DPHypJoinReorder.unanchoredJoinPenalty(
-          dp(dims(0)._1, 1L), dp(dims(1)._1, 2L), 16L, leaves, Seq(edge), SQLConf.get).cpu == 0.0)
-        // 4-relation unanchored join (all NDV present => EXACT stats): penalty fires.
-        val chained: LogicalPlan = dims(1)._1
-          .join(dims(2)._1, Inner, Some(attr("d2.k") === attr("d3.k")))
-          .join(dims(3)._1, Inner, Some(attr("d3.k") === attr("d4.k")))
-        val p4 = DPHypJoinReorder.unanchoredJoinPenalty(
-          dp(dims(0)._1, 1L), dp(chained, 14L), 16L, leaves, Seq(edge), SQLConf.get)
-        assert(p4.cpu > 0.0, "structural unanchored penalty must fire with NDV present")
-        // A join that touches the anchor is never penalized.
-        assert(DPHypJoinReorder.unanchoredJoinPenalty(
-          dp(dims(0)._1, 1L), dp(fact, 16L), 16L, leaves, Seq(edge), SQLConf.get).cpu == 0.0)
-      }
-    }
-  }
-
-  test("cycle-consistent reduction shrinks cyclic subgraphs more than a chain (Sail adaptation)") {
-    // Independent key columns per edge so the cycle closes a NEW domain (like TPC-DS cycles:
-    // catalog_sales on cs_item_sk, inventory on inv_warehouse_sk, warehouse on w_warehouse_sk).
-    val a1 = attr("a.k1").withNullability(false)
-    val a3 = attr("a.k3").withNullability(false)
-    val b1 = attr("b.k1").withNullability(false)
-    val b2 = attr("b.k2").withNullability(false)
-    val c2 = attr("c.k2").withNullability(false)
-    val c3 = attr("c.k3").withNullability(false)
-    def leaf(ks: Seq[Attribute]): StatsTestPlan =
-      StatsTestPlan(
-        outputList = ks,
-        rowCount = 1000L,
-        size = Some(8000L),
-        attributeStats = AttributeMap(ks.map(k => k -> rangeColumnStat(100, 0))))
-    val l0 = leaf(Seq(a1, a3)); val l1 = leaf(Seq(b1, b2)); val l2 = leaf(Seq(c2, c3))
-    val e1 = HyperEdge(1L, 2L, Inner, Seq(a1 === b1), isCommutative = true)
-    val e2 = HyperEdge(2L, 4L, Inner, Seq(b2 === c2), isCommutative = true)
-    val e3 = HyperEdge(4L, 1L, Inner, Seq(c3 === a3), isCommutative = true)
-    val fChain = DPHypJoinReorder.cycleReductionFactor(Seq(l0, l1, l2), Seq(e1, e2), 7L)
-    val fTriangle = DPHypJoinReorder.cycleReductionFactor(Seq(l0, l1, l2), Seq(e1, e2, e3), 7L)
-    assert(fChain.isFinite && fChain > 0.0 && fChain < 1.0, s"chain must reduce, got $fChain")
-    assert(fTriangle.isFinite && fTriangle > 0.0 && fTriangle < 1.0,
-      s"triangle must reduce, got $fTriangle")
-    assert(fTriangle < fChain,
-      s"closing the cycle must add its own domain reduction, chain=$fChain triangle=$fTriangle")
-  }
-
-  test("equi-domain NDV fill: missing key NDV is borrowed from a same-domain peer (Sail)") {
-    val fk = attr("f.k").withNullability(false)
-    val dk = attr("d.k").withNullability(false)
-    val fact = StatsTestPlan(outputList = Seq(fk), rowCount = 1000000L, size = Some(16000000L),
-      attributeStats = AttributeMap[ColumnStat](Seq.empty))
-    val dim = StatsTestPlan(outputList = Seq(dk), rowCount = 1000L, size = Some(8000L),
-      attributeStats = AttributeMap[ColumnStat](Seq.empty))
-    def dp(p: LogicalPlan): DPHypPlan =
-      DPHypPlan(1L, p, 0L, CascadesCost.Zero, AnyDistribution, AnyOrdering)
-    val joinJ: Join = fact.join(dim, Inner, Some(fk === dk)).asInstanceOf[Join]
-    val outStats = Statistics(sizeInBytes = BigInt(100000000L), rowCount = Some(BigInt(10000000L)))
-    val without = DPHypJoinReorder.patchMissingKeyNdv(joinJ, outStats, dp(fact), dp(dim), Map.empty)
-    assert(without == outStats, "no domain -> stats must be untouched")
-    val withDomain = DPHypJoinReorder.patchMissingKeyNdv(
-      joinJ, outStats, dp(fact), dp(dim), Map(fk.exprId -> 500.0, dk.exprId -> 500.0))
-    assert(withDomain.rowCount.contains(BigInt(2000000L)),
-      s"domain NDV must re-estimate 1e6*1e3/500, got ${withDomain.rowCount}")
-  }
-
-  test("theta non-selective pricing and residual selectivity apply to the cost model (Sail)") {
-    val a = attr("t1.a").withNullability(false)
-    val b = attr("t2.b").withNullability(false)
-    val t1 = StatsTestPlan(outputList = Seq(a), rowCount = 1000L, size = Some(8000L),
-      attributeStats = AttributeMap[ColumnStat](Seq.empty))
-    val t2 = StatsTestPlan(outputList = Seq(b), rowCount = 2000L, size = Some(16000L),
-      attributeStats = AttributeMap[ColumnStat](Seq.empty))
-    val outStats = Statistics(sizeInBytes = BigInt(1000000L), rowCount = Some(BigInt(100000L)))
-
-    val thetaJ: Join = t1.join(t2, Inner, Some(a > b)).asInstanceOf[Join]
-    // Default (theta off): unchanged.
-    assert(DPHypJoinReorder.applyConfigurableSelectivity(
-      thetaJ, outStats, t1.stats, t2.stats, SQLConf.get) == outStats)
-    withSQLConf(SQLConf.CASCADES_THETA_JOIN_NON_SELECTIVE.key -> "true") {
-      val ns = DPHypJoinReorder.applyConfigurableSelectivity(
-        thetaJ, outStats, t1.stats, t2.stats, SQLConf.get)
-      assert(ns.rowCount.contains(BigInt(2000000L)),
-        s"theta must price as non-selective l*r, got ${ns.rowCount}")
-    }
-
-    // Residual: equi join with a residual predicate shrinks by the configured factor.
-    val equiJ: Join = t1.join(t2, Inner, Some(a === b && b > 10)).asInstanceOf[Join]
-    withSQLConf(SQLConf.CASCADES_RESIDUAL_NON_EQUI_SELECTIVITY.key -> "0.8") {
-      val rs = DPHypJoinReorder.applyConfigurableSelectivity(
-        equiJ, outStats, t1.stats, t2.stats, SQLConf.get)
-      assert(rs.rowCount.contains(BigInt((100000.0 * 0.8).toLong)),
-        s"residual 0.8 must shrink output, got ${rs.rowCount}")
-    }
-  }
-
-  test("scan-bound-star guard keeps the written order on a single-fact star (Sail adaptation)") {
+  test("scan-bound-star guard keeps the written order on a single-fact star") {
     // Structural guard: a single large fact joined to tiny dims must NOT be reordered when
-    // skipScanBoundReorder is on, because Spark's InjectRuntimeFilter sizes runtime Bloom
-    // filters from planner estimates and reordering collapses them onto the big scan.
+    // skipScanBoundReorder is on (its default), because Spark's InjectRuntimeFilter sizes
+    // runtime Bloom filters from planner estimates and reordering collapses them onto the
+    // big scan. The guard is structural: exactly one relation above frac*largest.
     val fk = attr("f.k").withNullability(false)
     val d1k = attr("d1.k").withNullability(false)
     val d2k = attr("d2.k").withNullability(false)
     def leaf(attrs: Seq[Attribute], rows: Long, bytes: Long): StatsTestPlan =
-      StatsTestPlan(attrs, rows, AttributeMap(attrs.map(k => k -> rangeColumnStat(1000000, 0))), Some(bytes))
+      StatsTestPlan(attrs, rows, AttributeMap(attrs.map(k => k -> rangeColumnStat(rows.toInt, 0))), Some(bytes))
     val fact = leaf(Seq(fk), 2000000000L, 100L << 30)
     val d1 = leaf(Seq(d1k), 1000L, 1L << 20)
     val d2 = leaf(Seq(d2k), 1000L, 1L << 20)
     val written = fact.join(d1, Inner, Some(fk === d1k)).join(d2, Inner, Some(d1k === d2k))
     val leaves = Seq(fact, d1, d2)
 
-    // Classification is structural: one big + two tiny -> star; refuses to fire otherwise.
     withCascadesEnabled {
-      withSQLConf(SQLConf.CASCADES_SKIP_SCAN_BOUND_REORDER.key -> "true") {
-        assert(CascadesLogicalOptimizer.isScanBoundStar(leaves),
-          "1-fact + 2 tiny dims must be classified as scan-bound")
-        val optimized = CascadesLogicalOptimizer.apply(written)
-        assert(joinConditionOrder(optimized) == joinConditionOrder(written),
-          s"single-fact star must keep the written order under the guard, got:\n$optimized")
-      }
+      assert(CascadesLogicalOptimizer.isScanBoundStar(leaves),
+        "1-fact + 2 tiny dims must be classified as scan-bound")
+      val optimized = CascadesLogicalOptimizer.apply(written)
+      assert(joinConditionOrder(optimized) == joinConditionOrder(written),
+        s"single-fact star must keep the written order under the guard, got:\n$optimized")
       // Two comparable relations must NOT be classified as scan-bound (multi-fact stays reorderable).
       val big2 = leaf(Seq(attr("g.k").withNullability(false)), 2000000000L, 80L << 30)
       assert(!CascadesLogicalOptimizer.isScanBoundStar(Seq(fact, big2, d1)),
         "two large relations must not be classified as scan-bound")
     }
-  }
-
-  test("runtime-filter benefit proxy prices selective bloom sources (precise guard)") {
-    // A dim subtree with a selective Filter is a bloom-eligible source and contributes its
-    // estimated row count; an unfiltered dim contributes none (Spark's InjectRuntimeFilter only
-    // creates a bloom when the creation side has a selective predicate).
-    val fk = attr("f.k").withNullability(false)
-    val dk = attr("d.k").withNullability(false)
-    def leaf(attrs: Seq[Attribute], rows: Long): LogicalPlan =
-      StatsTestPlan(attrs, rows, AttributeMap(attrs.map(k => k -> rangeColumnStat(rows.toInt, 0))), Some(rows * 10))
-    val fact: LogicalPlan = leaf(Seq(fk), 2000000000L)
-    val dimFiltered: LogicalPlan = Filter(fk === dk, leaf(Seq(dk), 3000L))
-    val dimNoFilter: LogicalPlan = leaf(Seq(dk), 3000L)
-    val joinFiltered = fact.join(dimFiltered, Inner, Some(fk === dk))
-    val joinNoFilter = fact.join(dimNoFilter, Inner, Some(fk === dk))
-    val bf = CascadesLogicalOptimizer.runtimeFilterBenefit(joinFiltered)
-    val bn = CascadesLogicalOptimizer.runtimeFilterBenefit(joinNoFilter)
-    assert(bf >= 3000.0, s"selective dim must contribute benefit, got $bf")
-    assert(bn == 0.0, s"unfiltered dim must contribute none, got $bn")
-    // The big fact side (no filter) contributes nothing.
-    assert(CascadesLogicalOptimizer.runtimeFilterBenefit(fact) == 0.0)
   }
 }

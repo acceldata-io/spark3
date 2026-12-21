@@ -259,18 +259,25 @@ object InjectRuntimeFilter extends Rule[LogicalPlan] with PredicateHelper with J
   }
 
   // This checks if there is already a DPP filter, as this rule is called just after DPP.
+  // With `ignoreBroadcastOnly`, DPP filters that are only kept for broadcast joins are not
+  // counted: they are removed when the join is planned as a shuffle join.
   @tailrec
   def hasDynamicPruningSubquery(
       left: LogicalPlan,
       right: LogicalPlan,
       leftKey: Expression,
-      rightKey: Expression): Boolean = {
+      rightKey: Expression,
+      ignoreBroadcastOnly: Boolean): Boolean = {
+    def counts(dpp: DynamicPruningSubquery, key: Expression): Boolean =
+      dpp.pruningKey.fastEquals(key) && !(ignoreBroadcastOnly && dpp.onlyInBroadcast)
+
     (left, right) match {
-      case (Filter(DynamicPruningSubquery(pruningKey, _, _, _, _, _, _), plan), _) =>
-        pruningKey.fastEquals(leftKey) || hasDynamicPruningSubquery(plan, right, leftKey, rightKey)
-      case (_, Filter(DynamicPruningSubquery(pruningKey, _, _, _, _, _, _), plan)) =>
-        pruningKey.fastEquals(rightKey) ||
-          hasDynamicPruningSubquery(left, plan, leftKey, rightKey)
+      case (Filter(dpp: DynamicPruningSubquery, plan), _) =>
+        counts(dpp, leftKey) ||
+          hasDynamicPruningSubquery(plan, right, leftKey, rightKey, ignoreBroadcastOnly)
+      case (_, Filter(dpp: DynamicPruningSubquery, plan)) =>
+        counts(dpp, rightKey) ||
+          hasDynamicPruningSubquery(left, plan, leftKey, rightKey, ignoreBroadcastOnly)
       case _ => false
     }
   }
@@ -320,8 +327,11 @@ object InjectRuntimeFilter extends Rule[LogicalPlan] with PredicateHelper with J
           // 1. There is already a DPP filter on the key
           // 2. There is already a runtime filter (Bloom filter or IN subquery) on the key
           // 3. The keys are simple cheap expressions
+          val ignoreBroadcastOnlyDpp =
+            conf.getConf(SQLConf.RUNTIME_FILTER_IGNORE_BROADCAST_ONLY_DPP) &&
+              isProbablyShuffleJoin(left, right, hint)
           if (filterCounter < numFilterThreshold &&
-            !hasDynamicPruningSubquery(left, right, l, r) &&
+            !hasDynamicPruningSubquery(left, right, l, r, ignoreBroadcastOnlyDpp) &&
             !hasRuntimeFilter(newLeft, newRight, l, r) &&
             isSimpleExpression(l) && isSimpleExpression(r)) {
             val oldLeft = newLeft

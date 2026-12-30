@@ -17,9 +17,9 @@ public class TGetDelegationTokenReq implements org.apache.thrift.TBase<TGetDeleg
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetDelegationTokenReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetDelegationTokenReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String owner; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String renewer; // required
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String owner; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String renewer; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -149,9 +149,8 @@ public class TGetDelegationTokenReq implements org.apache.thrift.TBase<TGetDeleg
     return this.sessionHandle;
   }
 
-  public TGetDelegationTokenReq setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -174,9 +173,8 @@ public class TGetDelegationTokenReq implements org.apache.thrift.TBase<TGetDeleg
     return this.owner;
   }
 
-  public TGetDelegationTokenReq setOwner(@org.apache.thrift.annotation.Nullable java.lang.String owner) {
+  public void setOwner(@org.apache.thrift.annotation.Nullable java.lang.String owner) {
     this.owner = owner;
-    return this;
   }
 
   public void unsetOwner() {
@@ -199,9 +197,8 @@ public class TGetDelegationTokenReq implements org.apache.thrift.TBase<TGetDeleg
     return this.renewer;
   }
 
-  public TGetDelegationTokenReq setRenewer(@org.apache.thrift.annotation.Nullable java.lang.String renewer) {
+  public void setRenewer(@org.apache.thrift.annotation.Nullable java.lang.String renewer) {
     this.renewer = renewer;
-    return this;
   }
 
   public void unsetRenewer() {
@@ -437,15 +434,18 @@ public class TGetDelegationTokenReq implements org.apache.thrift.TBase<TGetDeleg
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' was not present! Struct: " + toString());
+    if (!isSetSessionHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' is unset! Struct:" + toString());
     }
-    if (owner == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'owner' was not present! Struct: " + toString());
+
+    if (!isSetOwner()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'owner' is unset! Struct:" + toString());
     }
-    if (renewer == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'renewer' was not present! Struct: " + toString());
+
+    if (!isSetRenewer()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'renewer' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionHandle != null) {
       sessionHandle.validate();
@@ -521,8 +521,6 @@ public class TGetDelegationTokenReq implements org.apache.thrift.TBase<TGetDeleg
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

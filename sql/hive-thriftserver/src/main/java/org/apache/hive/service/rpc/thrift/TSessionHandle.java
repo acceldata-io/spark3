@@ -15,7 +15,7 @@ public class TSessionHandle implements org.apache.thrift.TBase<TSessionHandle, T
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TSessionHandleStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TSessionHandleTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable THandleIdentifier sessionId; // required
+  private @org.apache.thrift.annotation.Nullable THandleIdentifier sessionId; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -123,9 +123,8 @@ public class TSessionHandle implements org.apache.thrift.TBase<TSessionHandle, T
     return this.sessionId;
   }
 
-  public TSessionHandle setSessionId(@org.apache.thrift.annotation.Nullable THandleIdentifier sessionId) {
+  public void setSessionId(@org.apache.thrift.annotation.Nullable THandleIdentifier sessionId) {
     this.sessionId = sessionId;
-    return this;
   }
 
   public void unsetSessionId() {
@@ -273,9 +272,10 @@ public class TSessionHandle implements org.apache.thrift.TBase<TSessionHandle, T
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionId == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionId' was not present! Struct: " + toString());
+    if (!isSetSessionId()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionId' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionId != null) {
       sessionId.validate();
@@ -335,8 +335,6 @@ public class TSessionHandle implements org.apache.thrift.TBase<TSessionHandle, T
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

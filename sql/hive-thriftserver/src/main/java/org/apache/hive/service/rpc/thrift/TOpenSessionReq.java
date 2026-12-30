@@ -18,14 +18,10 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TOpenSessionReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TOpenSessionReqTupleSchemeFactory();
 
-  /**
-   * 
-   * @see TProtocolVersion
-   */
-  public @org.apache.thrift.annotation.Nullable TProtocolVersion client_protocol; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String username; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String password; // optional
-  public @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration; // optional
+  private @org.apache.thrift.annotation.Nullable TProtocolVersion client_protocol; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String username; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String password; // optional
+  private @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -179,9 +175,8 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
    * 
    * @see TProtocolVersion
    */
-  public TOpenSessionReq setClient_protocol(@org.apache.thrift.annotation.Nullable TProtocolVersion client_protocol) {
+  public void setClient_protocol(@org.apache.thrift.annotation.Nullable TProtocolVersion client_protocol) {
     this.client_protocol = client_protocol;
-    return this;
   }
 
   public void unsetClient_protocol() {
@@ -204,9 +199,8 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
     return this.username;
   }
 
-  public TOpenSessionReq setUsername(@org.apache.thrift.annotation.Nullable java.lang.String username) {
+  public void setUsername(@org.apache.thrift.annotation.Nullable java.lang.String username) {
     this.username = username;
-    return this;
   }
 
   public void unsetUsername() {
@@ -229,9 +223,8 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
     return this.password;
   }
 
-  public TOpenSessionReq setPassword(@org.apache.thrift.annotation.Nullable java.lang.String password) {
+  public void setPassword(@org.apache.thrift.annotation.Nullable java.lang.String password) {
     this.password = password;
-    return this;
   }
 
   public void unsetPassword() {
@@ -265,9 +258,8 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
     return this.configuration;
   }
 
-  public TOpenSessionReq setConfiguration(@org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration) {
+  public void setConfiguration(@org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration) {
     this.configuration = configuration;
-    return this;
   }
 
   public void unsetConfiguration() {
@@ -553,9 +545,10 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (client_protocol == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'client_protocol' was not present! Struct: " + toString());
+    if (!isSetClient_protocol()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'client_protocol' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -647,8 +640,6 @@ public class TOpenSessionReq implements org.apache.thrift.TBase<TOpenSessionReq,
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

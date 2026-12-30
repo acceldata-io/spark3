@@ -15,7 +15,7 @@ public class TArrayTypeEntry implements org.apache.thrift.TBase<TArrayTypeEntry,
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TArrayTypeEntryStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TArrayTypeEntryTupleSchemeFactory();
 
-  public int objectTypePtr; // required
+  private int objectTypePtr; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -125,10 +125,9 @@ public class TArrayTypeEntry implements org.apache.thrift.TBase<TArrayTypeEntry,
     return this.objectTypePtr;
   }
 
-  public TArrayTypeEntry setObjectTypePtr(int objectTypePtr) {
+  public void setObjectTypePtr(int objectTypePtr) {
     this.objectTypePtr = objectTypePtr;
     setObjectTypePtrIsSet(true);
-    return this;
   }
 
   public void unsetObjectTypePtr() {
@@ -268,7 +267,10 @@ public class TArrayTypeEntry implements org.apache.thrift.TBase<TArrayTypeEntry,
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    // alas, we cannot check 'objectTypePtr' because it's a primitive and you chose the non-beans generator.
+    if (!isSetObjectTypePtr()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'objectTypePtr' is unset! Struct:" + toString());
+    }
+
     // check for sub-struct validity
   }
 
@@ -326,11 +328,6 @@ public class TArrayTypeEntry implements org.apache.thrift.TBase<TArrayTypeEntry,
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
-        if (!struct.isSetObjectTypePtr()) {
-          throw new org.apache.thrift.protocol.TProtocolException("Required field 'objectTypePtr' was not found in serialized data! Struct: " + toString());
-        }
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -16,8 +16,8 @@ public class TStringColumn implements org.apache.thrift.TBase<TStringColumn, TSt
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TStringColumnStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TStringColumnTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> values; // required
-  public @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer nulls; // required
+  private @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> values; // required
+  private @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer nulls; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -154,9 +154,8 @@ public class TStringColumn implements org.apache.thrift.TBase<TStringColumn, TSt
     return this.values;
   }
 
-  public TStringColumn setValues(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> values) {
+  public void setValues(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> values) {
     this.values = values;
-    return this;
   }
 
   public void unsetValues() {
@@ -183,14 +182,12 @@ public class TStringColumn implements org.apache.thrift.TBase<TStringColumn, TSt
     return org.apache.thrift.TBaseHelper.copyBinary(nulls);
   }
 
-  public TStringColumn setNulls(byte[] nulls) {
+  public void setNulls(byte[] nulls) {
     this.nulls = nulls == null ? (java.nio.ByteBuffer)null   : java.nio.ByteBuffer.wrap(nulls.clone());
-    return this;
   }
 
-  public TStringColumn setNulls(@org.apache.thrift.annotation.Nullable java.nio.ByteBuffer nulls) {
+  public void setNulls(@org.apache.thrift.annotation.Nullable java.nio.ByteBuffer nulls) {
     this.nulls = org.apache.thrift.TBaseHelper.copyBinary(nulls);
-    return this;
   }
 
   public void unsetNulls() {
@@ -386,12 +383,14 @@ public class TStringColumn implements org.apache.thrift.TBase<TStringColumn, TSt
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (values == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'values' was not present! Struct: " + toString());
+    if (!isSetValues()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'values' is unset! Struct:" + toString());
     }
-    if (nulls == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'nulls' was not present! Struct: " + toString());
+
+    if (!isSetNulls()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'nulls' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -465,8 +464,6 @@ public class TStringColumn implements org.apache.thrift.TBase<TStringColumn, TSt
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

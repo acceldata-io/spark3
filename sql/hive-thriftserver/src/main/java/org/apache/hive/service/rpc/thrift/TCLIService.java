@@ -57,6 +57,10 @@ public class TCLIService {
 
     public TSetClientInfoResp SetClientInfo(TSetClientInfoReq req) throws org.apache.thrift.TException;
 
+    public TUploadDataResp UploadData(TUploadDataReq req) throws org.apache.thrift.TException;
+
+    public TDownloadDataResp DownloadData(TDownloadDataReq req) throws org.apache.thrift.TException;
+
   }
 
   public interface AsyncIface {
@@ -106,6 +110,10 @@ public class TCLIService {
     public void GetQueryId(TGetQueryIdReq req, org.apache.thrift.async.AsyncMethodCallback<TGetQueryIdResp> resultHandler) throws org.apache.thrift.TException;
 
     public void SetClientInfo(TSetClientInfoReq req, org.apache.thrift.async.AsyncMethodCallback<TSetClientInfoResp> resultHandler) throws org.apache.thrift.TException;
+
+    public void UploadData(TUploadDataReq req, org.apache.thrift.async.AsyncMethodCallback<TUploadDataResp> resultHandler) throws org.apache.thrift.TException;
+
+    public void DownloadData(TDownloadDataReq req, org.apache.thrift.async.AsyncMethodCallback<TDownloadDataResp> resultHandler) throws org.apache.thrift.TException;
 
   }
 
@@ -681,6 +689,54 @@ public class TCLIService {
         return result.success;
       }
       throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "SetClientInfo failed: unknown result");
+    }
+
+    @Override
+    public TUploadDataResp UploadData(TUploadDataReq req) throws org.apache.thrift.TException
+    {
+      send_UploadData(req);
+      return recv_UploadData();
+    }
+
+    public void send_UploadData(TUploadDataReq req) throws org.apache.thrift.TException
+    {
+      UploadData_args args = new UploadData_args();
+      args.setReq(req);
+      sendBase("UploadData", args);
+    }
+
+    public TUploadDataResp recv_UploadData() throws org.apache.thrift.TException
+    {
+      UploadData_result result = new UploadData_result();
+      receiveBase(result, "UploadData");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "UploadData failed: unknown result");
+    }
+
+    @Override
+    public TDownloadDataResp DownloadData(TDownloadDataReq req) throws org.apache.thrift.TException
+    {
+      send_DownloadData(req);
+      return recv_DownloadData();
+    }
+
+    public void send_DownloadData(TDownloadDataReq req) throws org.apache.thrift.TException
+    {
+      DownloadData_args args = new DownloadData_args();
+      args.setReq(req);
+      sendBase("DownloadData", args);
+    }
+
+    public TDownloadDataResp recv_DownloadData() throws org.apache.thrift.TException
+    {
+      DownloadData_result result = new DownloadData_result();
+      receiveBase(result, "DownloadData");
+      if (result.isSetSuccess()) {
+        return result.success;
+      }
+      throw new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.MISSING_RESULT, "DownloadData failed: unknown result");
     }
 
   }
@@ -1507,6 +1563,76 @@ public class TCLIService {
       }
     }
 
+    @Override
+    public void UploadData(TUploadDataReq req, org.apache.thrift.async.AsyncMethodCallback<TUploadDataResp> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      UploadData_call method_call = new UploadData_call(req, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class UploadData_call extends org.apache.thrift.async.TAsyncMethodCall<TUploadDataResp> {
+      private TUploadDataReq req;
+      public UploadData_call(TUploadDataReq req, org.apache.thrift.async.AsyncMethodCallback<TUploadDataResp> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.req = req;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("UploadData", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        UploadData_args args = new UploadData_args();
+        args.setReq(req);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public TUploadDataResp getResult() throws org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_UploadData();
+      }
+    }
+
+    @Override
+    public void DownloadData(TDownloadDataReq req, org.apache.thrift.async.AsyncMethodCallback<TDownloadDataResp> resultHandler) throws org.apache.thrift.TException {
+      checkReady();
+      DownloadData_call method_call = new DownloadData_call(req, resultHandler, this, ___protocolFactory, ___transport);
+      this.___currentMethod = method_call;
+      ___manager.call(method_call);
+    }
+
+    public static class DownloadData_call extends org.apache.thrift.async.TAsyncMethodCall<TDownloadDataResp> {
+      private TDownloadDataReq req;
+      public DownloadData_call(TDownloadDataReq req, org.apache.thrift.async.AsyncMethodCallback<TDownloadDataResp> resultHandler, org.apache.thrift.async.TAsyncClient client, org.apache.thrift.protocol.TProtocolFactory protocolFactory, org.apache.thrift.transport.TNonblockingTransport transport) throws org.apache.thrift.TException {
+        super(client, protocolFactory, transport, resultHandler, false);
+        this.req = req;
+      }
+
+      @Override
+      public void write_args(org.apache.thrift.protocol.TProtocol prot) throws org.apache.thrift.TException {
+        prot.writeMessageBegin(new org.apache.thrift.protocol.TMessage("DownloadData", org.apache.thrift.protocol.TMessageType.CALL, 0));
+        DownloadData_args args = new DownloadData_args();
+        args.setReq(req);
+        args.write(prot);
+        prot.writeMessageEnd();
+      }
+
+      @Override
+      public TDownloadDataResp getResult() throws org.apache.thrift.TException {
+        if (getState() != org.apache.thrift.async.TAsyncMethodCall.State.RESPONSE_READ) {
+          throw new java.lang.IllegalStateException("Method call not finished!");
+        }
+        org.apache.thrift.transport.TMemoryInputTransport memoryTransport = new org.apache.thrift.transport.TMemoryInputTransport(getFrameBuffer().array());
+        org.apache.thrift.protocol.TProtocol prot = client.getProtocolFactory().getProtocol(memoryTransport);
+        return (new Client(prot)).recv_DownloadData();
+      }
+    }
+
   }
 
   public static class Processor<I extends Iface> extends org.apache.thrift.TBaseProcessor<I> implements org.apache.thrift.TProcessor {
@@ -1543,6 +1669,8 @@ public class TCLIService {
       processMap.put("RenewDelegationToken", new RenewDelegationToken());
       processMap.put("GetQueryId", new GetQueryId());
       processMap.put("SetClientInfo", new SetClientInfo());
+      processMap.put("UploadData", new UploadData());
+      processMap.put("DownloadData", new DownloadData());
       return processMap;
     }
 
@@ -2305,6 +2433,72 @@ public class TCLIService {
       }
     }
 
+    public static class UploadData<I extends Iface> extends org.apache.thrift.ProcessFunction<I, UploadData_args, UploadData_result> {
+      public UploadData() {
+        super("UploadData");
+      }
+
+      @Override
+      public UploadData_args getEmptyArgsInstance() {
+        return new UploadData_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public UploadData_result getEmptyResultInstance() {
+        return new UploadData_result();
+      }
+
+      @Override
+      public UploadData_result getResult(I iface, UploadData_args args) throws org.apache.thrift.TException {
+        UploadData_result result = getEmptyResultInstance();
+        result.success = iface.UploadData(args.req);
+        return result;
+      }
+    }
+
+    public static class DownloadData<I extends Iface> extends org.apache.thrift.ProcessFunction<I, DownloadData_args, DownloadData_result> {
+      public DownloadData() {
+        super("DownloadData");
+      }
+
+      @Override
+      public DownloadData_args getEmptyArgsInstance() {
+        return new DownloadData_args();
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      protected boolean rethrowUnhandledExceptions() {
+        return false;
+      }
+
+      @Override
+      public DownloadData_result getEmptyResultInstance() {
+        return new DownloadData_result();
+      }
+
+      @Override
+      public DownloadData_result getResult(I iface, DownloadData_args args) throws org.apache.thrift.TException {
+        DownloadData_result result = getEmptyResultInstance();
+        result.success = iface.DownloadData(args.req);
+        return result;
+      }
+    }
+
   }
 
   public static class AsyncProcessor<I extends AsyncIface> extends org.apache.thrift.TBaseAsyncProcessor<I> {
@@ -2341,6 +2535,8 @@ public class TCLIService {
       processMap.put("RenewDelegationToken", new RenewDelegationToken());
       processMap.put("GetQueryId", new GetQueryId());
       processMap.put("SetClientInfo", new SetClientInfo());
+      processMap.put("UploadData", new UploadData());
+      processMap.put("DownloadData", new DownloadData());
       return processMap;
     }
 
@@ -4000,6 +4196,150 @@ public class TCLIService {
       }
     }
 
+    public static class UploadData<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, UploadData_args, TUploadDataResp, UploadData_result> {
+      public UploadData() {
+        super("UploadData");
+      }
+
+      @Override
+      public UploadData_result getEmptyResultInstance() {
+        return new UploadData_result();
+      }
+
+      @Override
+      public UploadData_args getEmptyArgsInstance() {
+        return new UploadData_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<TUploadDataResp> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<TUploadDataResp>() { 
+          @Override
+          public void onComplete(TUploadDataResp o) {
+            UploadData_result result = new UploadData_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            UploadData_result result = new UploadData_result();
+            if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, UploadData_args args, org.apache.thrift.async.AsyncMethodCallback<TUploadDataResp> resultHandler) throws org.apache.thrift.TException {
+        iface.UploadData(args.req,resultHandler);
+      }
+    }
+
+    public static class DownloadData<I extends AsyncIface> extends org.apache.thrift.AsyncProcessFunction<I, DownloadData_args, TDownloadDataResp, DownloadData_result> {
+      public DownloadData() {
+        super("DownloadData");
+      }
+
+      @Override
+      public DownloadData_result getEmptyResultInstance() {
+        return new DownloadData_result();
+      }
+
+      @Override
+      public DownloadData_args getEmptyArgsInstance() {
+        return new DownloadData_args();
+      }
+
+      @Override
+      public org.apache.thrift.async.AsyncMethodCallback<TDownloadDataResp> getResultHandler(final org.apache.thrift.server.AbstractNonblockingServer.AsyncFrameBuffer fb, final int seqid) {
+        final org.apache.thrift.AsyncProcessFunction fcall = this;
+        return new org.apache.thrift.async.AsyncMethodCallback<TDownloadDataResp>() { 
+          @Override
+          public void onComplete(TDownloadDataResp o) {
+            DownloadData_result result = new DownloadData_result();
+            result.success = o;
+            try {
+              fcall.sendResponse(fb, result, org.apache.thrift.protocol.TMessageType.REPLY,seqid);
+            } catch (org.apache.thrift.transport.TTransportException e) {
+              _LOGGER.error("TTransportException writing to internal frame buffer", e);
+              fb.close();
+            } catch (java.lang.Exception e) {
+              _LOGGER.error("Exception writing to internal frame buffer", e);
+              onError(e);
+            }
+          }
+          @Override
+          public void onError(java.lang.Exception e) {
+            byte msgType = org.apache.thrift.protocol.TMessageType.REPLY;
+            org.apache.thrift.TSerializable msg;
+            DownloadData_result result = new DownloadData_result();
+            if (e instanceof org.apache.thrift.transport.TTransportException) {
+              _LOGGER.error("TTransportException inside handler", e);
+              fb.close();
+              return;
+            } else if (e instanceof org.apache.thrift.TApplicationException) {
+              _LOGGER.error("TApplicationException inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = (org.apache.thrift.TApplicationException)e;
+            } else {
+              _LOGGER.error("Exception inside handler", e);
+              msgType = org.apache.thrift.protocol.TMessageType.EXCEPTION;
+              msg = new org.apache.thrift.TApplicationException(org.apache.thrift.TApplicationException.INTERNAL_ERROR, e.getMessage());
+            }
+            try {
+              fcall.sendResponse(fb,msg,msgType,seqid);
+            } catch (java.lang.Exception ex) {
+              _LOGGER.error("Exception writing to internal frame buffer", ex);
+              fb.close();
+            }
+          }
+        };
+      }
+
+      @Override
+      public boolean isOneway() {
+        return false;
+      }
+
+      @Override
+      public void start(I iface, DownloadData_args args, org.apache.thrift.async.AsyncMethodCallback<TDownloadDataResp> resultHandler) throws org.apache.thrift.TException {
+        iface.DownloadData(args.req,resultHandler);
+      }
+    }
+
   }
 
   @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
@@ -4011,7 +4351,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new OpenSession_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new OpenSession_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TOpenSessionReq req; // required
+    private @org.apache.thrift.annotation.Nullable TOpenSessionReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -4119,9 +4459,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public OpenSession_args setReq(@org.apache.thrift.annotation.Nullable TOpenSessionReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TOpenSessionReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -4328,8 +4667,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -4405,7 +4742,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new OpenSession_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new OpenSession_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TOpenSessionResp success; // required
+    private @org.apache.thrift.annotation.Nullable TOpenSessionResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -4513,9 +4850,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public OpenSession_result setSuccess(@org.apache.thrift.annotation.Nullable TOpenSessionResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TOpenSessionResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -4721,8 +5057,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -4798,7 +5132,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CloseSession_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CloseSession_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCloseSessionReq req; // required
+    private @org.apache.thrift.annotation.Nullable TCloseSessionReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -4906,9 +5240,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public CloseSession_args setReq(@org.apache.thrift.annotation.Nullable TCloseSessionReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TCloseSessionReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -5115,8 +5448,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -5192,7 +5523,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CloseSession_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CloseSession_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCloseSessionResp success; // required
+    private @org.apache.thrift.annotation.Nullable TCloseSessionResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -5300,9 +5631,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public CloseSession_result setSuccess(@org.apache.thrift.annotation.Nullable TCloseSessionResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TCloseSessionResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -5508,8 +5838,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -5585,7 +5913,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetInfo_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetInfo_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetInfoReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetInfoReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -5693,9 +6021,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetInfo_args setReq(@org.apache.thrift.annotation.Nullable TGetInfoReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetInfoReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -5902,8 +6229,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -5979,7 +6304,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetInfo_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetInfo_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetInfoResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetInfoResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -6087,9 +6412,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetInfo_result setSuccess(@org.apache.thrift.annotation.Nullable TGetInfoResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetInfoResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -6295,8 +6619,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -6372,7 +6694,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new ExecuteStatement_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new ExecuteStatement_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TExecuteStatementReq req; // required
+    private @org.apache.thrift.annotation.Nullable TExecuteStatementReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -6480,9 +6802,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public ExecuteStatement_args setReq(@org.apache.thrift.annotation.Nullable TExecuteStatementReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TExecuteStatementReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -6689,8 +7010,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -6766,7 +7085,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new ExecuteStatement_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new ExecuteStatement_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TExecuteStatementResp success; // required
+    private @org.apache.thrift.annotation.Nullable TExecuteStatementResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -6874,9 +7193,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public ExecuteStatement_result setSuccess(@org.apache.thrift.annotation.Nullable TExecuteStatementResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TExecuteStatementResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -7082,8 +7400,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -7159,7 +7475,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetTypeInfo_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetTypeInfo_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetTypeInfoReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetTypeInfoReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -7267,9 +7583,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetTypeInfo_args setReq(@org.apache.thrift.annotation.Nullable TGetTypeInfoReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetTypeInfoReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -7476,8 +7791,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -7553,7 +7866,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetTypeInfo_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetTypeInfo_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetTypeInfoResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetTypeInfoResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -7661,9 +7974,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetTypeInfo_result setSuccess(@org.apache.thrift.annotation.Nullable TGetTypeInfoResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetTypeInfoResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -7869,8 +8181,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -7946,7 +8256,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetCatalogs_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetCatalogs_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetCatalogsReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetCatalogsReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -8054,9 +8364,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetCatalogs_args setReq(@org.apache.thrift.annotation.Nullable TGetCatalogsReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetCatalogsReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -8263,8 +8572,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -8340,7 +8647,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetCatalogs_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetCatalogs_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetCatalogsResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetCatalogsResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -8448,9 +8755,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetCatalogs_result setSuccess(@org.apache.thrift.annotation.Nullable TGetCatalogsResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetCatalogsResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -8656,8 +8962,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -8733,7 +9037,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetSchemas_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetSchemas_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetSchemasReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetSchemasReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -8841,9 +9145,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetSchemas_args setReq(@org.apache.thrift.annotation.Nullable TGetSchemasReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetSchemasReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -9050,8 +9353,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -9127,7 +9428,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetSchemas_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetSchemas_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetSchemasResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetSchemasResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -9235,9 +9536,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetSchemas_result setSuccess(@org.apache.thrift.annotation.Nullable TGetSchemasResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetSchemasResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -9443,8 +9743,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -9520,7 +9818,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetTables_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetTables_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetTablesReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetTablesReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -9628,9 +9926,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetTables_args setReq(@org.apache.thrift.annotation.Nullable TGetTablesReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetTablesReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -9837,8 +10134,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -9914,7 +10209,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetTables_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetTables_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetTablesResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetTablesResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -10022,9 +10317,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetTables_result setSuccess(@org.apache.thrift.annotation.Nullable TGetTablesResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetTablesResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -10230,8 +10524,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -10307,7 +10599,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetTableTypes_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetTableTypes_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetTableTypesReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetTableTypesReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -10415,9 +10707,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetTableTypes_args setReq(@org.apache.thrift.annotation.Nullable TGetTableTypesReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetTableTypesReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -10624,8 +10915,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -10701,7 +10990,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetTableTypes_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetTableTypes_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetTableTypesResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetTableTypesResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -10809,9 +11098,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetTableTypes_result setSuccess(@org.apache.thrift.annotation.Nullable TGetTableTypesResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetTableTypesResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -11017,8 +11305,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -11094,7 +11380,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetColumns_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetColumns_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetColumnsReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetColumnsReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -11202,9 +11488,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetColumns_args setReq(@org.apache.thrift.annotation.Nullable TGetColumnsReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetColumnsReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -11411,8 +11696,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -11488,7 +11771,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetColumns_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetColumns_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetColumnsResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetColumnsResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -11596,9 +11879,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetColumns_result setSuccess(@org.apache.thrift.annotation.Nullable TGetColumnsResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetColumnsResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -11804,8 +12086,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -11881,7 +12161,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetFunctions_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetFunctions_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetFunctionsReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetFunctionsReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -11989,9 +12269,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetFunctions_args setReq(@org.apache.thrift.annotation.Nullable TGetFunctionsReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetFunctionsReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -12198,8 +12477,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -12275,7 +12552,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetFunctions_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetFunctions_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetFunctionsResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetFunctionsResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -12383,9 +12660,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetFunctions_result setSuccess(@org.apache.thrift.annotation.Nullable TGetFunctionsResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetFunctionsResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -12591,8 +12867,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -12668,7 +12942,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetPrimaryKeys_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetPrimaryKeys_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetPrimaryKeysReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetPrimaryKeysReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -12776,9 +13050,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetPrimaryKeys_args setReq(@org.apache.thrift.annotation.Nullable TGetPrimaryKeysReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetPrimaryKeysReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -12985,8 +13258,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -13062,7 +13333,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetPrimaryKeys_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetPrimaryKeys_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetPrimaryKeysResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetPrimaryKeysResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -13170,9 +13441,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetPrimaryKeys_result setSuccess(@org.apache.thrift.annotation.Nullable TGetPrimaryKeysResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetPrimaryKeysResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -13378,8 +13648,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -13455,7 +13723,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetCrossReference_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetCrossReference_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetCrossReferenceReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetCrossReferenceReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -13563,9 +13831,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetCrossReference_args setReq(@org.apache.thrift.annotation.Nullable TGetCrossReferenceReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetCrossReferenceReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -13772,8 +14039,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -13849,7 +14114,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetCrossReference_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetCrossReference_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetCrossReferenceResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetCrossReferenceResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -13957,9 +14222,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetCrossReference_result setSuccess(@org.apache.thrift.annotation.Nullable TGetCrossReferenceResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetCrossReferenceResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -14165,8 +14429,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -14242,7 +14504,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetOperationStatus_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetOperationStatus_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetOperationStatusReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetOperationStatusReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -14350,9 +14612,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetOperationStatus_args setReq(@org.apache.thrift.annotation.Nullable TGetOperationStatusReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetOperationStatusReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -14559,8 +14820,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -14636,7 +14895,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetOperationStatus_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetOperationStatus_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetOperationStatusResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetOperationStatusResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -14744,9 +15003,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetOperationStatus_result setSuccess(@org.apache.thrift.annotation.Nullable TGetOperationStatusResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetOperationStatusResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -14952,8 +15210,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -15029,7 +15285,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CancelOperation_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CancelOperation_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCancelOperationReq req; // required
+    private @org.apache.thrift.annotation.Nullable TCancelOperationReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -15137,9 +15393,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public CancelOperation_args setReq(@org.apache.thrift.annotation.Nullable TCancelOperationReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TCancelOperationReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -15346,8 +15601,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -15423,7 +15676,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CancelOperation_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CancelOperation_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCancelOperationResp success; // required
+    private @org.apache.thrift.annotation.Nullable TCancelOperationResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -15531,9 +15784,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public CancelOperation_result setSuccess(@org.apache.thrift.annotation.Nullable TCancelOperationResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TCancelOperationResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -15739,8 +15991,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -15816,7 +16066,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CloseOperation_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CloseOperation_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCloseOperationReq req; // required
+    private @org.apache.thrift.annotation.Nullable TCloseOperationReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -15924,9 +16174,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public CloseOperation_args setReq(@org.apache.thrift.annotation.Nullable TCloseOperationReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TCloseOperationReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -16133,8 +16382,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -16210,7 +16457,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CloseOperation_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CloseOperation_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCloseOperationResp success; // required
+    private @org.apache.thrift.annotation.Nullable TCloseOperationResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -16318,9 +16565,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public CloseOperation_result setSuccess(@org.apache.thrift.annotation.Nullable TCloseOperationResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TCloseOperationResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -16526,8 +16772,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -16603,7 +16847,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetResultSetMetadata_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetResultSetMetadata_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetResultSetMetadataReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetResultSetMetadataReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -16711,9 +16955,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetResultSetMetadata_args setReq(@org.apache.thrift.annotation.Nullable TGetResultSetMetadataReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetResultSetMetadataReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -16920,8 +17163,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -16997,7 +17238,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetResultSetMetadata_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetResultSetMetadata_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetResultSetMetadataResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetResultSetMetadataResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -17105,9 +17346,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetResultSetMetadata_result setSuccess(@org.apache.thrift.annotation.Nullable TGetResultSetMetadataResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetResultSetMetadataResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -17313,8 +17553,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -17390,7 +17628,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new FetchResults_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new FetchResults_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TFetchResultsReq req; // required
+    private @org.apache.thrift.annotation.Nullable TFetchResultsReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -17498,9 +17736,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public FetchResults_args setReq(@org.apache.thrift.annotation.Nullable TFetchResultsReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TFetchResultsReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -17707,8 +17944,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -17784,7 +18019,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new FetchResults_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new FetchResults_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TFetchResultsResp success; // required
+    private @org.apache.thrift.annotation.Nullable TFetchResultsResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -17892,9 +18127,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public FetchResults_result setSuccess(@org.apache.thrift.annotation.Nullable TFetchResultsResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TFetchResultsResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -18100,8 +18334,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -18177,7 +18409,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetDelegationToken_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetDelegationToken_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetDelegationTokenReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetDelegationTokenReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -18285,9 +18517,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetDelegationToken_args setReq(@org.apache.thrift.annotation.Nullable TGetDelegationTokenReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetDelegationTokenReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -18494,8 +18725,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -18571,7 +18800,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetDelegationToken_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetDelegationToken_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetDelegationTokenResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetDelegationTokenResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -18679,9 +18908,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetDelegationToken_result setSuccess(@org.apache.thrift.annotation.Nullable TGetDelegationTokenResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetDelegationTokenResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -18887,8 +19115,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -18964,7 +19190,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CancelDelegationToken_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CancelDelegationToken_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCancelDelegationTokenReq req; // required
+    private @org.apache.thrift.annotation.Nullable TCancelDelegationTokenReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -19072,9 +19298,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public CancelDelegationToken_args setReq(@org.apache.thrift.annotation.Nullable TCancelDelegationTokenReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TCancelDelegationTokenReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -19281,8 +19506,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -19358,7 +19581,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new CancelDelegationToken_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new CancelDelegationToken_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TCancelDelegationTokenResp success; // required
+    private @org.apache.thrift.annotation.Nullable TCancelDelegationTokenResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -19466,9 +19689,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public CancelDelegationToken_result setSuccess(@org.apache.thrift.annotation.Nullable TCancelDelegationTokenResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TCancelDelegationTokenResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -19674,8 +19896,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -19751,7 +19971,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new RenewDelegationToken_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new RenewDelegationToken_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TRenewDelegationTokenReq req; // required
+    private @org.apache.thrift.annotation.Nullable TRenewDelegationTokenReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -19859,9 +20079,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public RenewDelegationToken_args setReq(@org.apache.thrift.annotation.Nullable TRenewDelegationTokenReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TRenewDelegationTokenReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -20068,8 +20287,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -20145,7 +20362,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new RenewDelegationToken_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new RenewDelegationToken_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TRenewDelegationTokenResp success; // required
+    private @org.apache.thrift.annotation.Nullable TRenewDelegationTokenResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -20253,9 +20470,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public RenewDelegationToken_result setSuccess(@org.apache.thrift.annotation.Nullable TRenewDelegationTokenResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TRenewDelegationTokenResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -20461,8 +20677,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -20538,7 +20752,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetQueryId_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetQueryId_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetQueryIdReq req; // required
+    private @org.apache.thrift.annotation.Nullable TGetQueryIdReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -20646,9 +20860,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public GetQueryId_args setReq(@org.apache.thrift.annotation.Nullable TGetQueryIdReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TGetQueryIdReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -20855,8 +21068,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -20932,7 +21143,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new GetQueryId_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new GetQueryId_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TGetQueryIdResp success; // required
+    private @org.apache.thrift.annotation.Nullable TGetQueryIdResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -21040,9 +21251,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public GetQueryId_result setSuccess(@org.apache.thrift.annotation.Nullable TGetQueryIdResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TGetQueryIdResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -21248,8 +21458,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -21325,7 +21533,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new SetClientInfo_argsStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new SetClientInfo_argsTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TSetClientInfoReq req; // required
+    private @org.apache.thrift.annotation.Nullable TSetClientInfoReq req; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -21433,9 +21641,8 @@ public class TCLIService {
       return this.req;
     }
 
-    public SetClientInfo_args setReq(@org.apache.thrift.annotation.Nullable TSetClientInfoReq req) {
+    public void setReq(@org.apache.thrift.annotation.Nullable TSetClientInfoReq req) {
       this.req = req;
-      return this;
     }
 
     public void unsetReq() {
@@ -21642,8 +21849,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -21719,7 +21924,7 @@ public class TCLIService {
     private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new SetClientInfo_resultStandardSchemeFactory();
     private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new SetClientInfo_resultTupleSchemeFactory();
 
-    public @org.apache.thrift.annotation.Nullable TSetClientInfoResp success; // required
+    private @org.apache.thrift.annotation.Nullable TSetClientInfoResp success; // required
 
     /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
     public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -21827,9 +22032,8 @@ public class TCLIService {
       return this.success;
     }
 
-    public SetClientInfo_result setSuccess(@org.apache.thrift.annotation.Nullable TSetClientInfoResp success) {
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TSetClientInfoResp success) {
       this.success = success;
-      return this;
     }
 
     public void unsetSuccess() {
@@ -22035,8 +22239,6 @@ public class TCLIService {
             iprot.readFieldEnd();
           }
           iprot.readStructEnd();
-
-          // check for required fields of primitive type, which can't be checked in the validate method
           struct.validate();
         } finally {
           iprot.decrementRecursionDepth();
@@ -22089,6 +22291,1568 @@ public class TCLIService {
           java.util.BitSet incoming = iprot.readBitSet(1);
           if (incoming.get(0)) {
             struct.success = new TSetClientInfoResp();
+            struct.success.read(iprot);
+            struct.setSuccessIsSet(true);
+          }
+        } finally {
+          prot.decrementRecursionDepth();
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class UploadData_args implements org.apache.thrift.TBase<UploadData_args, UploadData_args._Fields>, java.io.Serializable, Cloneable, Comparable<UploadData_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("UploadData_args");
+
+    private static final org.apache.thrift.protocol.TField REQ_FIELD_DESC = new org.apache.thrift.protocol.TField("req", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new UploadData_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new UploadData_argsTupleSchemeFactory();
+
+    private @org.apache.thrift.annotation.Nullable TUploadDataReq req; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      REQ((short)1, "req");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // REQ
+            return REQ;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.REQ, new org.apache.thrift.meta_data.FieldMetaData("req", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, TUploadDataReq.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(UploadData_args.class, metaDataMap);
+    }
+
+    public UploadData_args() {
+    }
+
+    public UploadData_args(
+      TUploadDataReq req)
+    {
+      this();
+      this.req = req;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public UploadData_args(UploadData_args other) {
+      if (other.isSetReq()) {
+        this.req = new TUploadDataReq(other.req);
+      }
+    }
+
+    @Override
+    public UploadData_args deepCopy() {
+      return new UploadData_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.req = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public TUploadDataReq getReq() {
+      return this.req;
+    }
+
+    public void setReq(@org.apache.thrift.annotation.Nullable TUploadDataReq req) {
+      this.req = req;
+    }
+
+    public void unsetReq() {
+      this.req = null;
+    }
+
+    /** Returns true if field req is set (has been assigned a value) and false otherwise */
+    public boolean isSetReq() {
+      return this.req != null;
+    }
+
+    public void setReqIsSet(boolean value) {
+      if (!value) {
+        this.req = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case REQ:
+        if (value == null) {
+          unsetReq();
+        } else {
+          setReq((TUploadDataReq)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case REQ:
+        return getReq();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case REQ:
+        return isSetReq();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof UploadData_args)
+        return this.equals((UploadData_args)that);
+      return false;
+    }
+
+    public boolean equals(UploadData_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_req = true && this.isSetReq();
+      boolean that_present_req = true && that.isSetReq();
+      if (this_present_req || that_present_req) {
+        if (!(this_present_req && that_present_req))
+          return false;
+        if (!this.req.equals(that.req))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetReq()) ? 131071 : 524287);
+      if (isSetReq())
+        hashCode = hashCode * 8191 + req.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(UploadData_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetReq(), other.isSetReq());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetReq()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.req, other.req);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("UploadData_args(");
+      boolean first = true;
+
+      sb.append("req:");
+      if (this.req == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.req);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (req != null) {
+        req.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class UploadData_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public UploadData_argsStandardScheme getScheme() {
+        return new UploadData_argsStandardScheme();
+      }
+    }
+
+    private static class UploadData_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<UploadData_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, UploadData_args struct) throws org.apache.thrift.TException {
+        iprot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TField schemeField;
+          iprot.readStructBegin();
+          while (true)
+          {
+            schemeField = iprot.readFieldBegin();
+            if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+              break;
+            }
+            switch (schemeField.id) {
+              case 1: // REQ
+                if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                  struct.req = new TUploadDataReq();
+                  struct.req.read(iprot);
+                  struct.setReqIsSet(true);
+                } else { 
+                  org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+                }
+                break;
+              default:
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            iprot.readFieldEnd();
+          }
+          iprot.readStructEnd();
+          struct.validate();
+        } finally {
+          iprot.decrementRecursionDepth();
+        }
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, UploadData_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.req != null) {
+          oprot.writeFieldBegin(REQ_FIELD_DESC);
+          struct.req.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class UploadData_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public UploadData_argsTupleScheme getScheme() {
+        return new UploadData_argsTupleScheme();
+      }
+    }
+
+    private static class UploadData_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<UploadData_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, UploadData_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetReq()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetReq()) {
+          struct.req.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, UploadData_args struct) throws org.apache.thrift.TException {
+        prot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+          java.util.BitSet incoming = iprot.readBitSet(1);
+          if (incoming.get(0)) {
+            struct.req = new TUploadDataReq();
+            struct.req.read(iprot);
+            struct.setReqIsSet(true);
+          }
+        } finally {
+          prot.decrementRecursionDepth();
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class UploadData_result implements org.apache.thrift.TBase<UploadData_result, UploadData_result._Fields>, java.io.Serializable, Cloneable, Comparable<UploadData_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("UploadData_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new UploadData_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new UploadData_resultTupleSchemeFactory();
+
+    private @org.apache.thrift.annotation.Nullable TUploadDataResp success; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, TUploadDataResp.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(UploadData_result.class, metaDataMap);
+    }
+
+    public UploadData_result() {
+    }
+
+    public UploadData_result(
+      TUploadDataResp success)
+    {
+      this();
+      this.success = success;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public UploadData_result(UploadData_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new TUploadDataResp(other.success);
+      }
+    }
+
+    @Override
+    public UploadData_result deepCopy() {
+      return new UploadData_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public TUploadDataResp getSuccess() {
+      return this.success;
+    }
+
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TUploadDataResp success) {
+      this.success = success;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((TUploadDataResp)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof UploadData_result)
+        return this.equals((UploadData_result)that);
+      return false;
+    }
+
+    public boolean equals(UploadData_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(UploadData_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("UploadData_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class UploadData_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public UploadData_resultStandardScheme getScheme() {
+        return new UploadData_resultStandardScheme();
+      }
+    }
+
+    private static class UploadData_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<UploadData_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, UploadData_result struct) throws org.apache.thrift.TException {
+        iprot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TField schemeField;
+          iprot.readStructBegin();
+          while (true)
+          {
+            schemeField = iprot.readFieldBegin();
+            if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+              break;
+            }
+            switch (schemeField.id) {
+              case 0: // SUCCESS
+                if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                  struct.success = new TUploadDataResp();
+                  struct.success.read(iprot);
+                  struct.setSuccessIsSet(true);
+                } else { 
+                  org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+                }
+                break;
+              default:
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            iprot.readFieldEnd();
+          }
+          iprot.readStructEnd();
+          struct.validate();
+        } finally {
+          iprot.decrementRecursionDepth();
+        }
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, UploadData_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class UploadData_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public UploadData_resultTupleScheme getScheme() {
+        return new UploadData_resultTupleScheme();
+      }
+    }
+
+    private static class UploadData_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<UploadData_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, UploadData_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, UploadData_result struct) throws org.apache.thrift.TException {
+        prot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+          java.util.BitSet incoming = iprot.readBitSet(1);
+          if (incoming.get(0)) {
+            struct.success = new TUploadDataResp();
+            struct.success.read(iprot);
+            struct.setSuccessIsSet(true);
+          }
+        } finally {
+          prot.decrementRecursionDepth();
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class DownloadData_args implements org.apache.thrift.TBase<DownloadData_args, DownloadData_args._Fields>, java.io.Serializable, Cloneable, Comparable<DownloadData_args>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("DownloadData_args");
+
+    private static final org.apache.thrift.protocol.TField REQ_FIELD_DESC = new org.apache.thrift.protocol.TField("req", org.apache.thrift.protocol.TType.STRUCT, (short)1);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new DownloadData_argsStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new DownloadData_argsTupleSchemeFactory();
+
+    private @org.apache.thrift.annotation.Nullable TDownloadDataReq req; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      REQ((short)1, "req");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 1: // REQ
+            return REQ;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.REQ, new org.apache.thrift.meta_data.FieldMetaData("req", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, TDownloadDataReq.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(DownloadData_args.class, metaDataMap);
+    }
+
+    public DownloadData_args() {
+    }
+
+    public DownloadData_args(
+      TDownloadDataReq req)
+    {
+      this();
+      this.req = req;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public DownloadData_args(DownloadData_args other) {
+      if (other.isSetReq()) {
+        this.req = new TDownloadDataReq(other.req);
+      }
+    }
+
+    @Override
+    public DownloadData_args deepCopy() {
+      return new DownloadData_args(this);
+    }
+
+    @Override
+    public void clear() {
+      this.req = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public TDownloadDataReq getReq() {
+      return this.req;
+    }
+
+    public void setReq(@org.apache.thrift.annotation.Nullable TDownloadDataReq req) {
+      this.req = req;
+    }
+
+    public void unsetReq() {
+      this.req = null;
+    }
+
+    /** Returns true if field req is set (has been assigned a value) and false otherwise */
+    public boolean isSetReq() {
+      return this.req != null;
+    }
+
+    public void setReqIsSet(boolean value) {
+      if (!value) {
+        this.req = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case REQ:
+        if (value == null) {
+          unsetReq();
+        } else {
+          setReq((TDownloadDataReq)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case REQ:
+        return getReq();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case REQ:
+        return isSetReq();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof DownloadData_args)
+        return this.equals((DownloadData_args)that);
+      return false;
+    }
+
+    public boolean equals(DownloadData_args that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_req = true && this.isSetReq();
+      boolean that_present_req = true && that.isSetReq();
+      if (this_present_req || that_present_req) {
+        if (!(this_present_req && that_present_req))
+          return false;
+        if (!this.req.equals(that.req))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetReq()) ? 131071 : 524287);
+      if (isSetReq())
+        hashCode = hashCode * 8191 + req.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(DownloadData_args other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetReq(), other.isSetReq());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetReq()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.req, other.req);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    @Override
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+    }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("DownloadData_args(");
+      boolean first = true;
+
+      sb.append("req:");
+      if (this.req == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.req);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (req != null) {
+        req.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class DownloadData_argsStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public DownloadData_argsStandardScheme getScheme() {
+        return new DownloadData_argsStandardScheme();
+      }
+    }
+
+    private static class DownloadData_argsStandardScheme extends org.apache.thrift.scheme.StandardScheme<DownloadData_args> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, DownloadData_args struct) throws org.apache.thrift.TException {
+        iprot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TField schemeField;
+          iprot.readStructBegin();
+          while (true)
+          {
+            schemeField = iprot.readFieldBegin();
+            if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+              break;
+            }
+            switch (schemeField.id) {
+              case 1: // REQ
+                if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                  struct.req = new TDownloadDataReq();
+                  struct.req.read(iprot);
+                  struct.setReqIsSet(true);
+                } else { 
+                  org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+                }
+                break;
+              default:
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            iprot.readFieldEnd();
+          }
+          iprot.readStructEnd();
+          struct.validate();
+        } finally {
+          iprot.decrementRecursionDepth();
+        }
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, DownloadData_args struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.req != null) {
+          oprot.writeFieldBegin(REQ_FIELD_DESC);
+          struct.req.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class DownloadData_argsTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public DownloadData_argsTupleScheme getScheme() {
+        return new DownloadData_argsTupleScheme();
+      }
+    }
+
+    private static class DownloadData_argsTupleScheme extends org.apache.thrift.scheme.TupleScheme<DownloadData_args> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, DownloadData_args struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetReq()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetReq()) {
+          struct.req.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, DownloadData_args struct) throws org.apache.thrift.TException {
+        prot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+          java.util.BitSet incoming = iprot.readBitSet(1);
+          if (incoming.get(0)) {
+            struct.req = new TDownloadDataReq();
+            struct.req.read(iprot);
+            struct.setReqIsSet(true);
+          }
+        } finally {
+          prot.decrementRecursionDepth();
+        }
+      }
+    }
+
+    private static <S extends org.apache.thrift.scheme.IScheme> S scheme(org.apache.thrift.protocol.TProtocol proto) {
+      return (org.apache.thrift.scheme.StandardScheme.class.equals(proto.getScheme()) ? STANDARD_SCHEME_FACTORY : TUPLE_SCHEME_FACTORY).getScheme();
+    }
+  }
+
+  @SuppressWarnings({"cast", "rawtypes", "serial", "unchecked", "unused"})
+  public static class DownloadData_result implements org.apache.thrift.TBase<DownloadData_result, DownloadData_result._Fields>, java.io.Serializable, Cloneable, Comparable<DownloadData_result>   {
+    private static final org.apache.thrift.protocol.TStruct STRUCT_DESC = new org.apache.thrift.protocol.TStruct("DownloadData_result");
+
+    private static final org.apache.thrift.protocol.TField SUCCESS_FIELD_DESC = new org.apache.thrift.protocol.TField("success", org.apache.thrift.protocol.TType.STRUCT, (short)0);
+
+    private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new DownloadData_resultStandardSchemeFactory();
+    private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new DownloadData_resultTupleSchemeFactory();
+
+    private @org.apache.thrift.annotation.Nullable TDownloadDataResp success; // required
+
+    /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
+    public enum _Fields implements org.apache.thrift.TFieldIdEnum {
+      SUCCESS((short)0, "success");
+
+      private static final java.util.Map<java.lang.String, _Fields> byName = new java.util.HashMap<java.lang.String, _Fields>();
+
+      static {
+        for (_Fields field : java.util.EnumSet.allOf(_Fields.class)) {
+          byName.put(field.getFieldName(), field);
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByThriftId(int fieldId) {
+        switch(fieldId) {
+          case 0: // SUCCESS
+            return SUCCESS;
+          default:
+            return null;
+        }
+      }
+
+      /**
+       * Find the _Fields constant that matches fieldId, throwing an exception
+       * if it is not found.
+       */
+      public static _Fields findByThriftIdOrThrow(int fieldId) {
+        _Fields fields = findByThriftId(fieldId);
+        if (fields == null) throw new java.lang.IllegalArgumentException("Field " + fieldId + " doesn't exist!");
+        return fields;
+      }
+
+      /**
+       * Find the _Fields constant that matches name, or null if its not found.
+       */
+      @org.apache.thrift.annotation.Nullable
+      public static _Fields findByName(java.lang.String name) {
+        return byName.get(name);
+      }
+
+      private final short _thriftId;
+      private final java.lang.String _fieldName;
+
+      _Fields(short thriftId, java.lang.String fieldName) {
+        _thriftId = thriftId;
+        _fieldName = fieldName;
+      }
+
+      @Override
+      public short getThriftFieldId() {
+        return _thriftId;
+      }
+
+      @Override
+      public java.lang.String getFieldName() {
+        return _fieldName;
+      }
+    }
+
+    // isset id assignments
+    public static final java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> metaDataMap;
+    static {
+      java.util.Map<_Fields, org.apache.thrift.meta_data.FieldMetaData> tmpMap = new java.util.EnumMap<_Fields, org.apache.thrift.meta_data.FieldMetaData>(_Fields.class);
+      tmpMap.put(_Fields.SUCCESS, new org.apache.thrift.meta_data.FieldMetaData("success", org.apache.thrift.TFieldRequirementType.DEFAULT, 
+          new org.apache.thrift.meta_data.StructMetaData(org.apache.thrift.protocol.TType.STRUCT, TDownloadDataResp.class)));
+      metaDataMap = java.util.Collections.unmodifiableMap(tmpMap);
+      org.apache.thrift.meta_data.FieldMetaData.addStructMetaDataMap(DownloadData_result.class, metaDataMap);
+    }
+
+    public DownloadData_result() {
+    }
+
+    public DownloadData_result(
+      TDownloadDataResp success)
+    {
+      this();
+      this.success = success;
+    }
+
+    /**
+     * Performs a deep copy on <i>other</i>.
+     */
+    public DownloadData_result(DownloadData_result other) {
+      if (other.isSetSuccess()) {
+        this.success = new TDownloadDataResp(other.success);
+      }
+    }
+
+    @Override
+    public DownloadData_result deepCopy() {
+      return new DownloadData_result(this);
+    }
+
+    @Override
+    public void clear() {
+      this.success = null;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    public TDownloadDataResp getSuccess() {
+      return this.success;
+    }
+
+    public void setSuccess(@org.apache.thrift.annotation.Nullable TDownloadDataResp success) {
+      this.success = success;
+    }
+
+    public void unsetSuccess() {
+      this.success = null;
+    }
+
+    /** Returns true if field success is set (has been assigned a value) and false otherwise */
+    public boolean isSetSuccess() {
+      return this.success != null;
+    }
+
+    public void setSuccessIsSet(boolean value) {
+      if (!value) {
+        this.success = null;
+      }
+    }
+
+    @Override
+    public void setFieldValue(_Fields field, @org.apache.thrift.annotation.Nullable java.lang.Object value) {
+      switch (field) {
+      case SUCCESS:
+        if (value == null) {
+          unsetSuccess();
+        } else {
+          setSuccess((TDownloadDataResp)value);
+        }
+        break;
+
+      }
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public java.lang.Object getFieldValue(_Fields field) {
+      switch (field) {
+      case SUCCESS:
+        return getSuccess();
+
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    /** Returns true if field corresponding to fieldID is set (has been assigned a value) and false otherwise */
+    @Override
+    public boolean isSet(_Fields field) {
+      if (field == null) {
+        throw new java.lang.IllegalArgumentException();
+      }
+
+      switch (field) {
+      case SUCCESS:
+        return isSetSuccess();
+      }
+      throw new java.lang.IllegalStateException();
+    }
+
+    @Override
+    public boolean equals(java.lang.Object that) {
+      if (that instanceof DownloadData_result)
+        return this.equals((DownloadData_result)that);
+      return false;
+    }
+
+    public boolean equals(DownloadData_result that) {
+      if (that == null)
+        return false;
+      if (this == that)
+        return true;
+
+      boolean this_present_success = true && this.isSetSuccess();
+      boolean that_present_success = true && that.isSetSuccess();
+      if (this_present_success || that_present_success) {
+        if (!(this_present_success && that_present_success))
+          return false;
+        if (!this.success.equals(that.success))
+          return false;
+      }
+
+      return true;
+    }
+
+    @Override
+    public int hashCode() {
+      int hashCode = 1;
+
+      hashCode = hashCode * 8191 + ((isSetSuccess()) ? 131071 : 524287);
+      if (isSetSuccess())
+        hashCode = hashCode * 8191 + success.hashCode();
+
+      return hashCode;
+    }
+
+    @Override
+    public int compareTo(DownloadData_result other) {
+      if (!getClass().equals(other.getClass())) {
+        return getClass().getName().compareTo(other.getClass().getName());
+      }
+
+      int lastComparison = 0;
+
+      lastComparison = java.lang.Boolean.compare(isSetSuccess(), other.isSetSuccess());
+      if (lastComparison != 0) {
+        return lastComparison;
+      }
+      if (isSetSuccess()) {
+        lastComparison = org.apache.thrift.TBaseHelper.compareTo(this.success, other.success);
+        if (lastComparison != 0) {
+          return lastComparison;
+        }
+      }
+      return 0;
+    }
+
+    @org.apache.thrift.annotation.Nullable
+    @Override
+    public _Fields fieldForId(int fieldId) {
+      return _Fields.findByThriftId(fieldId);
+    }
+
+    @Override
+    public void read(org.apache.thrift.protocol.TProtocol iprot) throws org.apache.thrift.TException {
+      scheme(iprot).read(iprot, this);
+    }
+
+    public void write(org.apache.thrift.protocol.TProtocol oprot) throws org.apache.thrift.TException {
+      scheme(oprot).write(oprot, this);
+      }
+
+    @Override
+    public java.lang.String toString() {
+      java.lang.StringBuilder sb = new java.lang.StringBuilder("DownloadData_result(");
+      boolean first = true;
+
+      sb.append("success:");
+      if (this.success == null) {
+        sb.append("null");
+      } else {
+        sb.append(this.success);
+      }
+      first = false;
+      sb.append(")");
+      return sb.toString();
+    }
+
+    public void validate() throws org.apache.thrift.TException {
+      // check for required fields
+      // check for sub-struct validity
+      if (success != null) {
+        success.validate();
+      }
+    }
+
+    private void writeObject(java.io.ObjectOutputStream out) throws java.io.IOException {
+      try {
+        write(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(out)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, java.lang.ClassNotFoundException {
+      try {
+        read(new org.apache.thrift.protocol.TCompactProtocol(new org.apache.thrift.transport.TIOStreamTransport(in)));
+      } catch (org.apache.thrift.TException te) {
+        throw new java.io.IOException(te);
+      }
+    }
+
+    private static class DownloadData_resultStandardSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public DownloadData_resultStandardScheme getScheme() {
+        return new DownloadData_resultStandardScheme();
+      }
+    }
+
+    private static class DownloadData_resultStandardScheme extends org.apache.thrift.scheme.StandardScheme<DownloadData_result> {
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol iprot, DownloadData_result struct) throws org.apache.thrift.TException {
+        iprot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TField schemeField;
+          iprot.readStructBegin();
+          while (true)
+          {
+            schemeField = iprot.readFieldBegin();
+            if (schemeField.type == org.apache.thrift.protocol.TType.STOP) { 
+              break;
+            }
+            switch (schemeField.id) {
+              case 0: // SUCCESS
+                if (schemeField.type == org.apache.thrift.protocol.TType.STRUCT) {
+                  struct.success = new TDownloadDataResp();
+                  struct.success.read(iprot);
+                  struct.setSuccessIsSet(true);
+                } else { 
+                  org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+                }
+                break;
+              default:
+                org.apache.thrift.protocol.TProtocolUtil.skip(iprot, schemeField.type);
+            }
+            iprot.readFieldEnd();
+          }
+          iprot.readStructEnd();
+          struct.validate();
+        } finally {
+          iprot.decrementRecursionDepth();
+        }
+      }
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol oprot, DownloadData_result struct) throws org.apache.thrift.TException {
+        struct.validate();
+
+        oprot.writeStructBegin(STRUCT_DESC);
+        if (struct.success != null) {
+          oprot.writeFieldBegin(SUCCESS_FIELD_DESC);
+          struct.success.write(oprot);
+          oprot.writeFieldEnd();
+        }
+        oprot.writeFieldStop();
+        oprot.writeStructEnd();
+      }
+
+    }
+
+    private static class DownloadData_resultTupleSchemeFactory implements org.apache.thrift.scheme.SchemeFactory {
+      @Override
+      public DownloadData_resultTupleScheme getScheme() {
+        return new DownloadData_resultTupleScheme();
+      }
+    }
+
+    private static class DownloadData_resultTupleScheme extends org.apache.thrift.scheme.TupleScheme<DownloadData_result> {
+
+      @Override
+      public void write(org.apache.thrift.protocol.TProtocol prot, DownloadData_result struct) throws org.apache.thrift.TException {
+        org.apache.thrift.protocol.TTupleProtocol oprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+        java.util.BitSet optionals = new java.util.BitSet();
+        if (struct.isSetSuccess()) {
+          optionals.set(0);
+        }
+        oprot.writeBitSet(optionals, 1);
+        if (struct.isSetSuccess()) {
+          struct.success.write(oprot);
+        }
+      }
+
+      @Override
+      public void read(org.apache.thrift.protocol.TProtocol prot, DownloadData_result struct) throws org.apache.thrift.TException {
+        prot.incrementRecursionDepth();
+        try {
+          org.apache.thrift.protocol.TTupleProtocol iprot = (org.apache.thrift.protocol.TTupleProtocol) prot;
+          java.util.BitSet incoming = iprot.readBitSet(1);
+          if (incoming.get(0)) {
+            struct.success = new TDownloadDataResp();
             struct.success.read(iprot);
             struct.setSuccessIsSet(true);
           }

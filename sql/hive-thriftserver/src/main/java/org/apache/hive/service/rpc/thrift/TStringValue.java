@@ -15,7 +15,7 @@ public class TStringValue implements org.apache.thrift.TBase<TStringValue, TStri
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TStringValueStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TStringValueTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.lang.String value; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String value; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -117,9 +117,8 @@ public class TStringValue implements org.apache.thrift.TBase<TStringValue, TStri
     return this.value;
   }
 
-  public TStringValue setValue(@org.apache.thrift.annotation.Nullable java.lang.String value) {
+  public void setValue(@org.apache.thrift.annotation.Nullable java.lang.String value) {
     this.value = value;
-    return this;
   }
 
   public void unsetValue() {
@@ -324,8 +323,6 @@ public class TStringValue implements org.apache.thrift.TBase<TStringValue, TStri
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

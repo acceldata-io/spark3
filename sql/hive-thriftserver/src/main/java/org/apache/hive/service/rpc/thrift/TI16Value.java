@@ -15,7 +15,7 @@ public class TI16Value implements org.apache.thrift.TBase<TI16Value, TI16Value._
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TI16ValueStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TI16ValueTupleSchemeFactory();
 
-  public short value; // optional
+  private short value; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -118,10 +118,9 @@ public class TI16Value implements org.apache.thrift.TBase<TI16Value, TI16Value._
     return this.value;
   }
 
-  public TI16Value setValue(short value) {
+  public void setValue(short value) {
     this.value = value;
     setValueIsSet(true);
-    return this;
   }
 
   public void unsetValue() {
@@ -322,8 +321,6 @@ public class TI16Value implements org.apache.thrift.TBase<TI16Value, TI16Value._
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

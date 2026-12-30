@@ -15,7 +15,7 @@ public class TCloseSessionReq implements org.apache.thrift.TBase<TCloseSessionRe
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TCloseSessionReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TCloseSessionReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -123,9 +123,8 @@ public class TCloseSessionReq implements org.apache.thrift.TBase<TCloseSessionRe
     return this.sessionHandle;
   }
 
-  public TCloseSessionReq setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -273,9 +272,10 @@ public class TCloseSessionReq implements org.apache.thrift.TBase<TCloseSessionRe
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' was not present! Struct: " + toString());
+    if (!isSetSessionHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionHandle != null) {
       sessionHandle.validate();
@@ -335,8 +335,6 @@ public class TCloseSessionReq implements org.apache.thrift.TBase<TCloseSessionRe
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

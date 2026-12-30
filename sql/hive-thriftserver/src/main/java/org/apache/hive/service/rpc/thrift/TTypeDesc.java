@@ -15,7 +15,7 @@ public class TTypeDesc implements org.apache.thrift.TBase<TTypeDesc, TTypeDesc._
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TTypeDescStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TTypeDescTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.util.List<TTypeEntry> types; // required
+  private @org.apache.thrift.annotation.Nullable java.util.List<TTypeEntry> types; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -144,9 +144,8 @@ public class TTypeDesc implements org.apache.thrift.TBase<TTypeDesc, TTypeDesc._
     return this.types;
   }
 
-  public TTypeDesc setTypes(@org.apache.thrift.annotation.Nullable java.util.List<TTypeEntry> types) {
+  public void setTypes(@org.apache.thrift.annotation.Nullable java.util.List<TTypeEntry> types) {
     this.types = types;
-    return this;
   }
 
   public void unsetTypes() {
@@ -294,9 +293,10 @@ public class TTypeDesc implements org.apache.thrift.TBase<TTypeDesc, TTypeDesc._
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (types == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'types' was not present! Struct: " + toString());
+    if (!isSetTypes()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'types' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -363,8 +363,6 @@ public class TTypeDesc implements org.apache.thrift.TBase<TTypeDesc, TTypeDesc._
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

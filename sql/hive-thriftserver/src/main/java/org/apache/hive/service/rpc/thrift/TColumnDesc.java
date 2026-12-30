@@ -18,10 +18,10 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TColumnDescStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TColumnDescTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.lang.String columnName; // required
-  public @org.apache.thrift.annotation.Nullable TTypeDesc typeDesc; // required
-  public int position; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String comment; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String columnName; // required
+  private @org.apache.thrift.annotation.Nullable TTypeDesc typeDesc; // required
+  private int position; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String comment; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -164,9 +164,8 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
     return this.columnName;
   }
 
-  public TColumnDesc setColumnName(@org.apache.thrift.annotation.Nullable java.lang.String columnName) {
+  public void setColumnName(@org.apache.thrift.annotation.Nullable java.lang.String columnName) {
     this.columnName = columnName;
-    return this;
   }
 
   public void unsetColumnName() {
@@ -189,9 +188,8 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
     return this.typeDesc;
   }
 
-  public TColumnDesc setTypeDesc(@org.apache.thrift.annotation.Nullable TTypeDesc typeDesc) {
+  public void setTypeDesc(@org.apache.thrift.annotation.Nullable TTypeDesc typeDesc) {
     this.typeDesc = typeDesc;
-    return this;
   }
 
   public void unsetTypeDesc() {
@@ -213,10 +211,9 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
     return this.position;
   }
 
-  public TColumnDesc setPosition(int position) {
+  public void setPosition(int position) {
     this.position = position;
     setPositionIsSet(true);
-    return this;
   }
 
   public void unsetPosition() {
@@ -237,9 +234,8 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
     return this.comment;
   }
 
-  public TColumnDesc setComment(@org.apache.thrift.annotation.Nullable java.lang.String comment) {
+  public void setComment(@org.apache.thrift.annotation.Nullable java.lang.String comment) {
     this.comment = comment;
-    return this;
   }
 
   public void unsetComment() {
@@ -515,13 +511,18 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (columnName == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'columnName' was not present! Struct: " + toString());
+    if (!isSetColumnName()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'columnName' is unset! Struct:" + toString());
     }
-    if (typeDesc == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'typeDesc' was not present! Struct: " + toString());
+
+    if (!isSetTypeDesc()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'typeDesc' is unset! Struct:" + toString());
     }
-    // alas, we cannot check 'position' because it's a primitive and you chose the non-beans generator.
+
+    if (!isSetPosition()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'position' is unset! Struct:" + toString());
+    }
+
     // check for sub-struct validity
     if (typeDesc != null) {
       typeDesc.validate();
@@ -607,11 +608,6 @@ public class TColumnDesc implements org.apache.thrift.TBase<TColumnDesc, TColumn
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
-        if (!struct.isSetPosition()) {
-          throw new org.apache.thrift.protocol.TProtocolException("Required field 'position' was not found in serialized data! Struct: " + toString());
-        }
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -18,14 +18,10 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TFetchResultsReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TFetchResultsReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TOperationHandle operationHandle; // required
-  /**
-   * 
-   * @see TFetchOrientation
-   */
-  public @org.apache.thrift.annotation.Nullable TFetchOrientation orientation; // required
-  public long maxRows; // required
-  public short fetchType; // optional
+  private @org.apache.thrift.annotation.Nullable TOperationHandle operationHandle; // required
+  private @org.apache.thrift.annotation.Nullable TFetchOrientation orientation; // required
+  private long maxRows; // required
+  private short fetchType; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -177,9 +173,8 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
     return this.operationHandle;
   }
 
-  public TFetchResultsReq setOperationHandle(@org.apache.thrift.annotation.Nullable TOperationHandle operationHandle) {
+  public void setOperationHandle(@org.apache.thrift.annotation.Nullable TOperationHandle operationHandle) {
     this.operationHandle = operationHandle;
-    return this;
   }
 
   public void unsetOperationHandle() {
@@ -210,9 +205,8 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
    * 
    * @see TFetchOrientation
    */
-  public TFetchResultsReq setOrientation(@org.apache.thrift.annotation.Nullable TFetchOrientation orientation) {
+  public void setOrientation(@org.apache.thrift.annotation.Nullable TFetchOrientation orientation) {
     this.orientation = orientation;
-    return this;
   }
 
   public void unsetOrientation() {
@@ -234,10 +228,9 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
     return this.maxRows;
   }
 
-  public TFetchResultsReq setMaxRows(long maxRows) {
+  public void setMaxRows(long maxRows) {
     this.maxRows = maxRows;
     setMaxRowsIsSet(true);
-    return this;
   }
 
   public void unsetMaxRows() {
@@ -257,10 +250,9 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
     return this.fetchType;
   }
 
-  public TFetchResultsReq setFetchType(short fetchType) {
+  public void setFetchType(short fetchType) {
     this.fetchType = fetchType;
     setFetchTypeIsSet(true);
-    return this;
   }
 
   public void unsetFetchType() {
@@ -530,13 +522,18 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (operationHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationHandle' was not present! Struct: " + toString());
+    if (!isSetOperationHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationHandle' is unset! Struct:" + toString());
     }
-    if (orientation == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'orientation' was not present! Struct: " + toString());
+
+    if (!isSetOrientation()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'orientation' is unset! Struct:" + toString());
     }
-    // alas, we cannot check 'maxRows' because it's a primitive and you chose the non-beans generator.
+
+    if (!isSetMaxRows()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'maxRows' is unset! Struct:" + toString());
+    }
+
     // check for sub-struct validity
     if (operationHandle != null) {
       operationHandle.validate();
@@ -622,11 +619,6 @@ public class TFetchResultsReq implements org.apache.thrift.TBase<TFetchResultsRe
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
-        if (!struct.isSetMaxRows()) {
-          throw new org.apache.thrift.protocol.TProtocolException("Required field 'maxRows' was not found in serialized data! Struct: " + toString());
-        }
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

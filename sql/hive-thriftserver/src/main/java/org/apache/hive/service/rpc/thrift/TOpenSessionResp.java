@@ -18,14 +18,10 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TOpenSessionRespStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TOpenSessionRespTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TStatus status; // required
-  /**
-   * 
-   * @see TProtocolVersion
-   */
-  public @org.apache.thrift.annotation.Nullable TProtocolVersion serverProtocolVersion; // required
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // optional
-  public @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration; // optional
+  private @org.apache.thrift.annotation.Nullable TStatus status; // required
+  private @org.apache.thrift.annotation.Nullable TProtocolVersion serverProtocolVersion; // required
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // optional
+  private @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -173,9 +169,8 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
     return this.status;
   }
 
-  public TOpenSessionResp setStatus(@org.apache.thrift.annotation.Nullable TStatus status) {
+  public void setStatus(@org.apache.thrift.annotation.Nullable TStatus status) {
     this.status = status;
-    return this;
   }
 
   public void unsetStatus() {
@@ -206,9 +201,8 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
    * 
    * @see TProtocolVersion
    */
-  public TOpenSessionResp setServerProtocolVersion(@org.apache.thrift.annotation.Nullable TProtocolVersion serverProtocolVersion) {
+  public void setServerProtocolVersion(@org.apache.thrift.annotation.Nullable TProtocolVersion serverProtocolVersion) {
     this.serverProtocolVersion = serverProtocolVersion;
-    return this;
   }
 
   public void unsetServerProtocolVersion() {
@@ -231,9 +225,8 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
     return this.sessionHandle;
   }
 
-  public TOpenSessionResp setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -267,9 +260,8 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
     return this.configuration;
   }
 
-  public TOpenSessionResp setConfiguration(@org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration) {
+  public void setConfiguration(@org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,java.lang.String> configuration) {
     this.configuration = configuration;
-    return this;
   }
 
   public void unsetConfiguration() {
@@ -553,12 +545,14 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (status == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'status' was not present! Struct: " + toString());
+    if (!isSetStatus()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'status' is unset! Struct:" + toString());
     }
-    if (serverProtocolVersion == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'serverProtocolVersion' was not present! Struct: " + toString());
+
+    if (!isSetServerProtocolVersion()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'serverProtocolVersion' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (status != null) {
       status.validate();
@@ -658,8 +652,6 @@ public class TOpenSessionResp implements org.apache.thrift.TBase<TOpenSessionRes
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

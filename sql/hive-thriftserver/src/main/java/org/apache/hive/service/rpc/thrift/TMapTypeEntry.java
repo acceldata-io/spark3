@@ -16,8 +16,8 @@ public class TMapTypeEntry implements org.apache.thrift.TBase<TMapTypeEntry, TMa
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TMapTypeEntryStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TMapTypeEntryTupleSchemeFactory();
 
-  public int keyTypePtr; // required
-  public int valueTypePtr; // required
+  private int keyTypePtr; // required
+  private int valueTypePtr; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -139,10 +139,9 @@ public class TMapTypeEntry implements org.apache.thrift.TBase<TMapTypeEntry, TMa
     return this.keyTypePtr;
   }
 
-  public TMapTypeEntry setKeyTypePtr(int keyTypePtr) {
+  public void setKeyTypePtr(int keyTypePtr) {
     this.keyTypePtr = keyTypePtr;
     setKeyTypePtrIsSet(true);
-    return this;
   }
 
   public void unsetKeyTypePtr() {
@@ -162,10 +161,9 @@ public class TMapTypeEntry implements org.apache.thrift.TBase<TMapTypeEntry, TMa
     return this.valueTypePtr;
   }
 
-  public TMapTypeEntry setValueTypePtr(int valueTypePtr) {
+  public void setValueTypePtr(int valueTypePtr) {
     this.valueTypePtr = valueTypePtr;
     setValueTypePtrIsSet(true);
-    return this;
   }
 
   public void unsetValueTypePtr() {
@@ -343,8 +341,14 @@ public class TMapTypeEntry implements org.apache.thrift.TBase<TMapTypeEntry, TMa
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    // alas, we cannot check 'keyTypePtr' because it's a primitive and you chose the non-beans generator.
-    // alas, we cannot check 'valueTypePtr' because it's a primitive and you chose the non-beans generator.
+    if (!isSetKeyTypePtr()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'keyTypePtr' is unset! Struct:" + toString());
+    }
+
+    if (!isSetValueTypePtr()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'valueTypePtr' is unset! Struct:" + toString());
+    }
+
     // check for sub-struct validity
   }
 
@@ -410,14 +414,6 @@ public class TMapTypeEntry implements org.apache.thrift.TBase<TMapTypeEntry, TMa
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
-        if (!struct.isSetKeyTypePtr()) {
-          throw new org.apache.thrift.protocol.TProtocolException("Required field 'keyTypePtr' was not found in serialized data! Struct: " + toString());
-        }
-        if (!struct.isSetValueTypePtr()) {
-          throw new org.apache.thrift.protocol.TProtocolException("Required field 'valueTypePtr' was not found in serialized data! Struct: " + toString());
-        }
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

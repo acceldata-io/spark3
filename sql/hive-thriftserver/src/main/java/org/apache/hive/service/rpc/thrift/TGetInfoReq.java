@@ -16,12 +16,8 @@ public class TGetInfoReq implements org.apache.thrift.TBase<TGetInfoReq, TGetInf
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetInfoReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetInfoReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
-  /**
-   * 
-   * @see TGetInfoType
-   */
-  public @org.apache.thrift.annotation.Nullable TGetInfoType infoType; // required
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
+  private @org.apache.thrift.annotation.Nullable TGetInfoType infoType; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -144,9 +140,8 @@ public class TGetInfoReq implements org.apache.thrift.TBase<TGetInfoReq, TGetInf
     return this.sessionHandle;
   }
 
-  public TGetInfoReq setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -177,9 +172,8 @@ public class TGetInfoReq implements org.apache.thrift.TBase<TGetInfoReq, TGetInf
    * 
    * @see TGetInfoType
    */
-  public TGetInfoReq setInfoType(@org.apache.thrift.annotation.Nullable TGetInfoType infoType) {
+  public void setInfoType(@org.apache.thrift.annotation.Nullable TGetInfoType infoType) {
     this.infoType = infoType;
-    return this;
   }
 
   public void unsetInfoType() {
@@ -371,12 +365,14 @@ public class TGetInfoReq implements org.apache.thrift.TBase<TGetInfoReq, TGetInf
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' was not present! Struct: " + toString());
+    if (!isSetSessionHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' is unset! Struct:" + toString());
     }
-    if (infoType == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'infoType' was not present! Struct: " + toString());
+
+    if (!isSetInfoType()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'infoType' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionHandle != null) {
       sessionHandle.validate();
@@ -444,8 +440,6 @@ public class TGetInfoReq implements org.apache.thrift.TBase<TGetInfoReq, TGetInf
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -16,12 +16,8 @@ public class TPrimitiveTypeEntry implements org.apache.thrift.TBase<TPrimitiveTy
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TPrimitiveTypeEntryStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TPrimitiveTypeEntryTupleSchemeFactory();
 
-  /**
-   * 
-   * @see TTypeId
-   */
-  public @org.apache.thrift.annotation.Nullable TTypeId type; // required
-  public @org.apache.thrift.annotation.Nullable TTypeQualifiers typeQualifiers; // optional
+  private @org.apache.thrift.annotation.Nullable TTypeId type; // required
+  private @org.apache.thrift.annotation.Nullable TTypeQualifiers typeQualifiers; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -151,9 +147,8 @@ public class TPrimitiveTypeEntry implements org.apache.thrift.TBase<TPrimitiveTy
    * 
    * @see TTypeId
    */
-  public TPrimitiveTypeEntry setType(@org.apache.thrift.annotation.Nullable TTypeId type) {
+  public void setType(@org.apache.thrift.annotation.Nullable TTypeId type) {
     this.type = type;
-    return this;
   }
 
   public void unsetType() {
@@ -176,9 +171,8 @@ public class TPrimitiveTypeEntry implements org.apache.thrift.TBase<TPrimitiveTy
     return this.typeQualifiers;
   }
 
-  public TPrimitiveTypeEntry setTypeQualifiers(@org.apache.thrift.annotation.Nullable TTypeQualifiers typeQualifiers) {
+  public void setTypeQualifiers(@org.apache.thrift.annotation.Nullable TTypeQualifiers typeQualifiers) {
     this.typeQualifiers = typeQualifiers;
-    return this;
   }
 
   public void unsetTypeQualifiers() {
@@ -372,9 +366,10 @@ public class TPrimitiveTypeEntry implements org.apache.thrift.TBase<TPrimitiveTy
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (type == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'type' was not present! Struct: " + toString());
+    if (!isSetType()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'type' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (typeQualifiers != null) {
       typeQualifiers.validate();
@@ -442,8 +437,6 @@ public class TPrimitiveTypeEntry implements org.apache.thrift.TBase<TPrimitiveTy
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -16,8 +16,8 @@ public class TGetResultSetMetadataResp implements org.apache.thrift.TBase<TGetRe
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetResultSetMetadataRespStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetResultSetMetadataRespTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TStatus status; // required
-  public @org.apache.thrift.annotation.Nullable TTableSchema schema; // optional
+  private @org.apache.thrift.annotation.Nullable TStatus status; // required
+  private @org.apache.thrift.annotation.Nullable TTableSchema schema; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -135,9 +135,8 @@ public class TGetResultSetMetadataResp implements org.apache.thrift.TBase<TGetRe
     return this.status;
   }
 
-  public TGetResultSetMetadataResp setStatus(@org.apache.thrift.annotation.Nullable TStatus status) {
+  public void setStatus(@org.apache.thrift.annotation.Nullable TStatus status) {
     this.status = status;
-    return this;
   }
 
   public void unsetStatus() {
@@ -160,9 +159,8 @@ public class TGetResultSetMetadataResp implements org.apache.thrift.TBase<TGetRe
     return this.schema;
   }
 
-  public TGetResultSetMetadataResp setSchema(@org.apache.thrift.annotation.Nullable TTableSchema schema) {
+  public void setSchema(@org.apache.thrift.annotation.Nullable TTableSchema schema) {
     this.schema = schema;
-    return this;
   }
 
   public void unsetSchema() {
@@ -356,9 +354,10 @@ public class TGetResultSetMetadataResp implements org.apache.thrift.TBase<TGetRe
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (status == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'status' was not present! Struct: " + toString());
+    if (!isSetStatus()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'status' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (status != null) {
       status.validate();
@@ -430,8 +429,6 @@ public class TGetResultSetMetadataResp implements org.apache.thrift.TBase<TGetRe
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

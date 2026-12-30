@@ -18,14 +18,10 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TOperationHandleStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TOperationHandleTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable THandleIdentifier operationId; // required
-  /**
-   * 
-   * @see TOperationType
-   */
-  public @org.apache.thrift.annotation.Nullable TOperationType operationType; // required
-  public boolean hasResultSet; // required
-  public double modifiedRowCount; // optional
+  private @org.apache.thrift.annotation.Nullable THandleIdentifier operationId; // required
+  private @org.apache.thrift.annotation.Nullable TOperationType operationType; // required
+  private boolean hasResultSet; // required
+  private double modifiedRowCount; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -172,9 +168,8 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
     return this.operationId;
   }
 
-  public TOperationHandle setOperationId(@org.apache.thrift.annotation.Nullable THandleIdentifier operationId) {
+  public void setOperationId(@org.apache.thrift.annotation.Nullable THandleIdentifier operationId) {
     this.operationId = operationId;
-    return this;
   }
 
   public void unsetOperationId() {
@@ -205,9 +200,8 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
    * 
    * @see TOperationType
    */
-  public TOperationHandle setOperationType(@org.apache.thrift.annotation.Nullable TOperationType operationType) {
+  public void setOperationType(@org.apache.thrift.annotation.Nullable TOperationType operationType) {
     this.operationType = operationType;
-    return this;
   }
 
   public void unsetOperationType() {
@@ -229,10 +223,9 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
     return this.hasResultSet;
   }
 
-  public TOperationHandle setHasResultSet(boolean hasResultSet) {
+  public void setHasResultSet(boolean hasResultSet) {
     this.hasResultSet = hasResultSet;
     setHasResultSetIsSet(true);
-    return this;
   }
 
   public void unsetHasResultSet() {
@@ -252,10 +245,9 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
     return this.modifiedRowCount;
   }
 
-  public TOperationHandle setModifiedRowCount(double modifiedRowCount) {
+  public void setModifiedRowCount(double modifiedRowCount) {
     this.modifiedRowCount = modifiedRowCount;
     setModifiedRowCountIsSet(true);
-    return this;
   }
 
   public void unsetModifiedRowCount() {
@@ -525,13 +517,18 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (operationId == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationId' was not present! Struct: " + toString());
+    if (!isSetOperationId()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationId' is unset! Struct:" + toString());
     }
-    if (operationType == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationType' was not present! Struct: " + toString());
+
+    if (!isSetOperationType()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationType' is unset! Struct:" + toString());
     }
-    // alas, we cannot check 'hasResultSet' because it's a primitive and you chose the non-beans generator.
+
+    if (!isSetHasResultSet()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'hasResultSet' is unset! Struct:" + toString());
+    }
+
     // check for sub-struct validity
     if (operationId != null) {
       operationId.validate();
@@ -617,11 +614,6 @@ public class TOperationHandle implements org.apache.thrift.TBase<TOperationHandl
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
-        if (!struct.isSetHasResultSet()) {
-          throw new org.apache.thrift.protocol.TProtocolException("Required field 'hasResultSet' was not found in serialized data! Struct: " + toString());
-        }
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

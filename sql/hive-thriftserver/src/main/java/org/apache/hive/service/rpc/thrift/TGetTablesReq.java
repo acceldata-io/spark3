@@ -19,11 +19,11 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetTablesReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetTablesReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String catalogName; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String schemaName; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String tableName; // optional
-  public @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> tableTypes; // optional
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String catalogName; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String schemaName; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String tableName; // optional
+  private @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> tableTypes; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -170,9 +170,8 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
     return this.sessionHandle;
   }
 
-  public TGetTablesReq setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -195,9 +194,8 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
     return this.catalogName;
   }
 
-  public TGetTablesReq setCatalogName(@org.apache.thrift.annotation.Nullable java.lang.String catalogName) {
+  public void setCatalogName(@org.apache.thrift.annotation.Nullable java.lang.String catalogName) {
     this.catalogName = catalogName;
-    return this;
   }
 
   public void unsetCatalogName() {
@@ -220,9 +218,8 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
     return this.schemaName;
   }
 
-  public TGetTablesReq setSchemaName(@org.apache.thrift.annotation.Nullable java.lang.String schemaName) {
+  public void setSchemaName(@org.apache.thrift.annotation.Nullable java.lang.String schemaName) {
     this.schemaName = schemaName;
-    return this;
   }
 
   public void unsetSchemaName() {
@@ -245,9 +242,8 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
     return this.tableName;
   }
 
-  public TGetTablesReq setTableName(@org.apache.thrift.annotation.Nullable java.lang.String tableName) {
+  public void setTableName(@org.apache.thrift.annotation.Nullable java.lang.String tableName) {
     this.tableName = tableName;
-    return this;
   }
 
   public void unsetTableName() {
@@ -286,9 +282,8 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
     return this.tableTypes;
   }
 
-  public TGetTablesReq setTableTypes(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> tableTypes) {
+  public void setTableTypes(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> tableTypes) {
     this.tableTypes = tableTypes;
-    return this;
   }
 
   public void unsetTableTypes() {
@@ -620,9 +615,10 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' was not present! Struct: " + toString());
+    if (!isSetSessionHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionHandle != null) {
       sessionHandle.validate();
@@ -703,13 +699,13 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
             case 5: // TABLE_TYPES
               if (schemeField.type == org.apache.thrift.protocol.TType.LIST) {
                 {
-                  org.apache.thrift.protocol.TList _list182 = iprot.readListBegin();
-                  struct.tableTypes = new java.util.ArrayList<java.lang.String>(_list182.size);
-                  @org.apache.thrift.annotation.Nullable java.lang.String _elem183;
-                  for (int _i184 = 0; _i184 < _list182.size; ++_i184)
+                  org.apache.thrift.protocol.TList _list192 = iprot.readListBegin();
+                  struct.tableTypes = new java.util.ArrayList<java.lang.String>(_list192.size);
+                  @org.apache.thrift.annotation.Nullable java.lang.String _elem193;
+                  for (int _i194 = 0; _i194 < _list192.size; ++_i194)
                   {
-                    _elem183 = iprot.readString();
-                    struct.tableTypes.add(_elem183);
+                    _elem193 = iprot.readString();
+                    struct.tableTypes.add(_elem193);
                   }
                   iprot.readListEnd();
                 }
@@ -724,8 +720,6 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();
@@ -768,9 +762,9 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
           oprot.writeFieldBegin(TABLE_TYPES_FIELD_DESC);
           {
             oprot.writeListBegin(new org.apache.thrift.protocol.TList(org.apache.thrift.protocol.TType.STRING, struct.tableTypes.size()));
-            for (java.lang.String _iter185 : struct.tableTypes)
+            for (java.lang.String _iter195 : struct.tableTypes)
             {
-              oprot.writeString(_iter185);
+              oprot.writeString(_iter195);
             }
             oprot.writeListEnd();
           }
@@ -822,9 +816,9 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
       if (struct.isSetTableTypes()) {
         {
           oprot.writeI32(struct.tableTypes.size());
-          for (java.lang.String _iter186 : struct.tableTypes)
+          for (java.lang.String _iter196 : struct.tableTypes)
           {
-            oprot.writeString(_iter186);
+            oprot.writeString(_iter196);
           }
         }
       }
@@ -853,13 +847,13 @@ public class TGetTablesReq implements org.apache.thrift.TBase<TGetTablesReq, TGe
         }
         if (incoming.get(3)) {
           {
-            org.apache.thrift.protocol.TList _list187 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
-            struct.tableTypes = new java.util.ArrayList<java.lang.String>(_list187.size);
-            @org.apache.thrift.annotation.Nullable java.lang.String _elem188;
-            for (int _i189 = 0; _i189 < _list187.size; ++_i189)
+            org.apache.thrift.protocol.TList _list197 = iprot.readListBegin(org.apache.thrift.protocol.TType.STRING);
+            struct.tableTypes = new java.util.ArrayList<java.lang.String>(_list197.size);
+            @org.apache.thrift.annotation.Nullable java.lang.String _elem198;
+            for (int _i199 = 0; _i199 < _list197.size; ++_i199)
             {
-              _elem188 = iprot.readString();
-              struct.tableTypes.add(_elem188);
+              _elem198 = iprot.readString();
+              struct.tableTypes.add(_elem198);
             }
           }
           struct.setTableTypesIsSet(true);

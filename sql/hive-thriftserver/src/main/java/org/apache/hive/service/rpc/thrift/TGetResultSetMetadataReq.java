@@ -15,7 +15,7 @@ public class TGetResultSetMetadataReq implements org.apache.thrift.TBase<TGetRes
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetResultSetMetadataReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetResultSetMetadataReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TOperationHandle operationHandle; // required
+  private @org.apache.thrift.annotation.Nullable TOperationHandle operationHandle; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -123,9 +123,8 @@ public class TGetResultSetMetadataReq implements org.apache.thrift.TBase<TGetRes
     return this.operationHandle;
   }
 
-  public TGetResultSetMetadataReq setOperationHandle(@org.apache.thrift.annotation.Nullable TOperationHandle operationHandle) {
+  public void setOperationHandle(@org.apache.thrift.annotation.Nullable TOperationHandle operationHandle) {
     this.operationHandle = operationHandle;
-    return this;
   }
 
   public void unsetOperationHandle() {
@@ -273,9 +272,10 @@ public class TGetResultSetMetadataReq implements org.apache.thrift.TBase<TGetRes
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (operationHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationHandle' was not present! Struct: " + toString());
+    if (!isSetOperationHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'operationHandle' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (operationHandle != null) {
       operationHandle.validate();
@@ -335,8 +335,6 @@ public class TGetResultSetMetadataReq implements org.apache.thrift.TBase<TGetRes
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -19,15 +19,11 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TStatusStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TStatusTupleSchemeFactory();
 
-  /**
-   * 
-   * @see TStatusCode
-   */
-  public @org.apache.thrift.annotation.Nullable TStatusCode statusCode; // required
-  public @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> infoMessages; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String sqlState; // optional
-  public int errorCode; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String errorMessage; // optional
+  private @org.apache.thrift.annotation.Nullable TStatusCode statusCode; // required
+  private @org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> infoMessages; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String sqlState; // optional
+  private int errorCode; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String errorMessage; // optional
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -188,9 +184,8 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
    * 
    * @see TStatusCode
    */
-  public TStatus setStatusCode(@org.apache.thrift.annotation.Nullable TStatusCode statusCode) {
+  public void setStatusCode(@org.apache.thrift.annotation.Nullable TStatusCode statusCode) {
     this.statusCode = statusCode;
-    return this;
   }
 
   public void unsetStatusCode() {
@@ -229,9 +224,8 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
     return this.infoMessages;
   }
 
-  public TStatus setInfoMessages(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> infoMessages) {
+  public void setInfoMessages(@org.apache.thrift.annotation.Nullable java.util.List<java.lang.String> infoMessages) {
     this.infoMessages = infoMessages;
-    return this;
   }
 
   public void unsetInfoMessages() {
@@ -254,9 +248,8 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
     return this.sqlState;
   }
 
-  public TStatus setSqlState(@org.apache.thrift.annotation.Nullable java.lang.String sqlState) {
+  public void setSqlState(@org.apache.thrift.annotation.Nullable java.lang.String sqlState) {
     this.sqlState = sqlState;
-    return this;
   }
 
   public void unsetSqlState() {
@@ -278,10 +271,9 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
     return this.errorCode;
   }
 
-  public TStatus setErrorCode(int errorCode) {
+  public void setErrorCode(int errorCode) {
     this.errorCode = errorCode;
     setErrorCodeIsSet(true);
-    return this;
   }
 
   public void unsetErrorCode() {
@@ -302,9 +294,8 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
     return this.errorMessage;
   }
 
-  public TStatus setErrorMessage(@org.apache.thrift.annotation.Nullable java.lang.String errorMessage) {
+  public void setErrorMessage(@org.apache.thrift.annotation.Nullable java.lang.String errorMessage) {
     this.errorMessage = errorMessage;
-    return this;
   }
 
   public void unsetErrorMessage() {
@@ -632,9 +623,10 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (statusCode == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'statusCode' was not present! Struct: " + toString());
+    if (!isSetStatusCode()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'statusCode' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -734,8 +726,6 @@ public class TStatus implements org.apache.thrift.TBase<TStatus, TStatus._Fields
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

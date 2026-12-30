@@ -15,7 +15,7 @@ public class TUserDefinedTypeEntry implements org.apache.thrift.TBase<TUserDefin
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TUserDefinedTypeEntryStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TUserDefinedTypeEntryTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.lang.String typeClassName; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String typeClassName; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -123,9 +123,8 @@ public class TUserDefinedTypeEntry implements org.apache.thrift.TBase<TUserDefin
     return this.typeClassName;
   }
 
-  public TUserDefinedTypeEntry setTypeClassName(@org.apache.thrift.annotation.Nullable java.lang.String typeClassName) {
+  public void setTypeClassName(@org.apache.thrift.annotation.Nullable java.lang.String typeClassName) {
     this.typeClassName = typeClassName;
-    return this;
   }
 
   public void unsetTypeClassName() {
@@ -273,9 +272,10 @@ public class TUserDefinedTypeEntry implements org.apache.thrift.TBase<TUserDefin
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (typeClassName == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'typeClassName' was not present! Struct: " + toString());
+    if (!isSetTypeClassName()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'typeClassName' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -331,8 +331,6 @@ public class TUserDefinedTypeEntry implements org.apache.thrift.TBase<TUserDefin
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -16,8 +16,8 @@ public class THandleIdentifier implements org.apache.thrift.TBase<THandleIdentif
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new THandleIdentifierStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new THandleIdentifierTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer guid; // required
-  public @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer secret; // required
+  private @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer guid; // required
+  private @org.apache.thrift.annotation.Nullable java.nio.ByteBuffer secret; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -140,14 +140,12 @@ public class THandleIdentifier implements org.apache.thrift.TBase<THandleIdentif
     return org.apache.thrift.TBaseHelper.copyBinary(guid);
   }
 
-  public THandleIdentifier setGuid(byte[] guid) {
+  public void setGuid(byte[] guid) {
     this.guid = guid == null ? (java.nio.ByteBuffer)null   : java.nio.ByteBuffer.wrap(guid.clone());
-    return this;
   }
 
-  public THandleIdentifier setGuid(@org.apache.thrift.annotation.Nullable java.nio.ByteBuffer guid) {
+  public void setGuid(@org.apache.thrift.annotation.Nullable java.nio.ByteBuffer guid) {
     this.guid = org.apache.thrift.TBaseHelper.copyBinary(guid);
-    return this;
   }
 
   public void unsetGuid() {
@@ -174,14 +172,12 @@ public class THandleIdentifier implements org.apache.thrift.TBase<THandleIdentif
     return org.apache.thrift.TBaseHelper.copyBinary(secret);
   }
 
-  public THandleIdentifier setSecret(byte[] secret) {
+  public void setSecret(byte[] secret) {
     this.secret = secret == null ? (java.nio.ByteBuffer)null   : java.nio.ByteBuffer.wrap(secret.clone());
-    return this;
   }
 
-  public THandleIdentifier setSecret(@org.apache.thrift.annotation.Nullable java.nio.ByteBuffer secret) {
+  public void setSecret(@org.apache.thrift.annotation.Nullable java.nio.ByteBuffer secret) {
     this.secret = org.apache.thrift.TBaseHelper.copyBinary(secret);
-    return this;
   }
 
   public void unsetSecret() {
@@ -381,12 +377,14 @@ public class THandleIdentifier implements org.apache.thrift.TBase<THandleIdentif
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (guid == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'guid' was not present! Struct: " + toString());
+    if (!isSetGuid()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'guid' is unset! Struct:" + toString());
     }
-    if (secret == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'secret' was not present! Struct: " + toString());
+
+    if (!isSetSecret()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'secret' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -450,8 +448,6 @@ public class THandleIdentifier implements org.apache.thrift.TBase<THandleIdentif
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

@@ -15,7 +15,7 @@ public class TTypeQualifiers implements org.apache.thrift.TBase<TTypeQualifiers,
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TTypeQualifiersStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TTypeQualifiersTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,TTypeQualifierValue> qualifiers; // required
+  private @org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,TTypeQualifierValue> qualifiers; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -148,9 +148,8 @@ public class TTypeQualifiers implements org.apache.thrift.TBase<TTypeQualifiers,
     return this.qualifiers;
   }
 
-  public TTypeQualifiers setQualifiers(@org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,TTypeQualifierValue> qualifiers) {
+  public void setQualifiers(@org.apache.thrift.annotation.Nullable java.util.Map<java.lang.String,TTypeQualifierValue> qualifiers) {
     this.qualifiers = qualifiers;
-    return this;
   }
 
   public void unsetQualifiers() {
@@ -298,9 +297,10 @@ public class TTypeQualifiers implements org.apache.thrift.TBase<TTypeQualifiers,
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (qualifiers == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'qualifiers' was not present! Struct: " + toString());
+    if (!isSetQualifiers()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'qualifiers' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -369,8 +369,6 @@ public class TTypeQualifiers implements org.apache.thrift.TBase<TTypeQualifiers,
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

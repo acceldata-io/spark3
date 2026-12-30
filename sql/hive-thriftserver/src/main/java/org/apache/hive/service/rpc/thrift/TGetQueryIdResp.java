@@ -15,7 +15,7 @@ public class TGetQueryIdResp implements org.apache.thrift.TBase<TGetQueryIdResp,
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetQueryIdRespStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetQueryIdRespTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable java.lang.String queryId; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String queryId; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -123,9 +123,8 @@ public class TGetQueryIdResp implements org.apache.thrift.TBase<TGetQueryIdResp,
     return this.queryId;
   }
 
-  public TGetQueryIdResp setQueryId(@org.apache.thrift.annotation.Nullable java.lang.String queryId) {
+  public void setQueryId(@org.apache.thrift.annotation.Nullable java.lang.String queryId) {
     this.queryId = queryId;
-    return this;
   }
 
   public void unsetQueryId() {
@@ -273,9 +272,10 @@ public class TGetQueryIdResp implements org.apache.thrift.TBase<TGetQueryIdResp,
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (queryId == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'queryId' was not present! Struct: " + toString());
+    if (!isSetQueryId()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'queryId' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
   }
 
@@ -331,8 +331,6 @@ public class TGetQueryIdResp implements org.apache.thrift.TBase<TGetQueryIdResp,
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

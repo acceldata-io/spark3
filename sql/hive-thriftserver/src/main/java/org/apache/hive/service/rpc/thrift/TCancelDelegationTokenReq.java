@@ -16,8 +16,8 @@ public class TCancelDelegationTokenReq implements org.apache.thrift.TBase<TCance
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TCancelDelegationTokenReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TCancelDelegationTokenReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String delegationToken; // required
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String delegationToken; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -136,9 +136,8 @@ public class TCancelDelegationTokenReq implements org.apache.thrift.TBase<TCance
     return this.sessionHandle;
   }
 
-  public TCancelDelegationTokenReq setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -161,9 +160,8 @@ public class TCancelDelegationTokenReq implements org.apache.thrift.TBase<TCance
     return this.delegationToken;
   }
 
-  public TCancelDelegationTokenReq setDelegationToken(@org.apache.thrift.annotation.Nullable java.lang.String delegationToken) {
+  public void setDelegationToken(@org.apache.thrift.annotation.Nullable java.lang.String delegationToken) {
     this.delegationToken = delegationToken;
-    return this;
   }
 
   public void unsetDelegationToken() {
@@ -355,12 +353,14 @@ public class TCancelDelegationTokenReq implements org.apache.thrift.TBase<TCance
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' was not present! Struct: " + toString());
+    if (!isSetSessionHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' is unset! Struct:" + toString());
     }
-    if (delegationToken == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'delegationToken' was not present! Struct: " + toString());
+
+    if (!isSetDelegationToken()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'delegationToken' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionHandle != null) {
       sessionHandle.validate();
@@ -428,8 +428,6 @@ public class TCancelDelegationTokenReq implements org.apache.thrift.TBase<TCance
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

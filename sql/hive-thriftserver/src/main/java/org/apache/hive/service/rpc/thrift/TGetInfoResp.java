@@ -16,8 +16,8 @@ public class TGetInfoResp implements org.apache.thrift.TBase<TGetInfoResp, TGetI
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetInfoRespStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetInfoRespTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TStatus status; // required
-  public @org.apache.thrift.annotation.Nullable TGetInfoValue infoValue; // required
+  private @org.apache.thrift.annotation.Nullable TStatus status; // required
+  private @org.apache.thrift.annotation.Nullable TGetInfoValue infoValue; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -136,9 +136,8 @@ public class TGetInfoResp implements org.apache.thrift.TBase<TGetInfoResp, TGetI
     return this.status;
   }
 
-  public TGetInfoResp setStatus(@org.apache.thrift.annotation.Nullable TStatus status) {
+  public void setStatus(@org.apache.thrift.annotation.Nullable TStatus status) {
     this.status = status;
-    return this;
   }
 
   public void unsetStatus() {
@@ -161,9 +160,8 @@ public class TGetInfoResp implements org.apache.thrift.TBase<TGetInfoResp, TGetI
     return this.infoValue;
   }
 
-  public TGetInfoResp setInfoValue(@org.apache.thrift.annotation.Nullable TGetInfoValue infoValue) {
+  public void setInfoValue(@org.apache.thrift.annotation.Nullable TGetInfoValue infoValue) {
     this.infoValue = infoValue;
-    return this;
   }
 
   public void unsetInfoValue() {
@@ -355,12 +353,14 @@ public class TGetInfoResp implements org.apache.thrift.TBase<TGetInfoResp, TGetI
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (status == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'status' was not present! Struct: " + toString());
+    if (!isSetStatus()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'status' is unset! Struct:" + toString());
     }
-    if (infoValue == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'infoValue' was not present! Struct: " + toString());
+
+    if (!isSetInfoValue()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'infoValue' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (status != null) {
       status.validate();
@@ -429,8 +429,6 @@ public class TGetInfoResp implements org.apache.thrift.TBase<TGetInfoResp, TGetI
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

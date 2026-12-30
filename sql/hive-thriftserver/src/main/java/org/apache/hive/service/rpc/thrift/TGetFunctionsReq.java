@@ -18,10 +18,10 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
   private static final org.apache.thrift.scheme.SchemeFactory STANDARD_SCHEME_FACTORY = new TGetFunctionsReqStandardSchemeFactory();
   private static final org.apache.thrift.scheme.SchemeFactory TUPLE_SCHEME_FACTORY = new TGetFunctionsReqTupleSchemeFactory();
 
-  public @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
-  public @org.apache.thrift.annotation.Nullable java.lang.String catalogName; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String schemaName; // optional
-  public @org.apache.thrift.annotation.Nullable java.lang.String functionName; // required
+  private @org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle; // required
+  private @org.apache.thrift.annotation.Nullable java.lang.String catalogName; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String schemaName; // optional
+  private @org.apache.thrift.annotation.Nullable java.lang.String functionName; // required
 
   /** The set of fields this struct contains, along with convenience methods for finding and manipulating them. */
   public enum _Fields implements org.apache.thrift.TFieldIdEnum {
@@ -159,9 +159,8 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
     return this.sessionHandle;
   }
 
-  public TGetFunctionsReq setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
+  public void setSessionHandle(@org.apache.thrift.annotation.Nullable TSessionHandle sessionHandle) {
     this.sessionHandle = sessionHandle;
-    return this;
   }
 
   public void unsetSessionHandle() {
@@ -184,9 +183,8 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
     return this.catalogName;
   }
 
-  public TGetFunctionsReq setCatalogName(@org.apache.thrift.annotation.Nullable java.lang.String catalogName) {
+  public void setCatalogName(@org.apache.thrift.annotation.Nullable java.lang.String catalogName) {
     this.catalogName = catalogName;
-    return this;
   }
 
   public void unsetCatalogName() {
@@ -209,9 +207,8 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
     return this.schemaName;
   }
 
-  public TGetFunctionsReq setSchemaName(@org.apache.thrift.annotation.Nullable java.lang.String schemaName) {
+  public void setSchemaName(@org.apache.thrift.annotation.Nullable java.lang.String schemaName) {
     this.schemaName = schemaName;
-    return this;
   }
 
   public void unsetSchemaName() {
@@ -234,9 +231,8 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
     return this.functionName;
   }
 
-  public TGetFunctionsReq setFunctionName(@org.apache.thrift.annotation.Nullable java.lang.String functionName) {
+  public void setFunctionName(@org.apache.thrift.annotation.Nullable java.lang.String functionName) {
     this.functionName = functionName;
-    return this;
   }
 
   public void unsetFunctionName() {
@@ -520,12 +516,14 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
 
   public void validate() throws org.apache.thrift.TException {
     // check for required fields
-    if (sessionHandle == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' was not present! Struct: " + toString());
+    if (!isSetSessionHandle()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'sessionHandle' is unset! Struct:" + toString());
     }
-    if (functionName == null) {
-      throw new org.apache.thrift.protocol.TProtocolException("Required field 'functionName' was not present! Struct: " + toString());
+
+    if (!isSetFunctionName()) {
+      throw new org.apache.thrift.protocol.TProtocolException("Required field 'functionName' is unset! Struct:" + toString());
     }
+
     // check for sub-struct validity
     if (sessionHandle != null) {
       sessionHandle.validate();
@@ -609,8 +607,6 @@ public class TGetFunctionsReq implements org.apache.thrift.TBase<TGetFunctionsRe
           iprot.readFieldEnd();
         }
         iprot.readStructEnd();
-
-        // check for required fields of primitive type, which can't be checked in the validate method
         struct.validate();
       } finally {
         iprot.decrementRecursionDepth();

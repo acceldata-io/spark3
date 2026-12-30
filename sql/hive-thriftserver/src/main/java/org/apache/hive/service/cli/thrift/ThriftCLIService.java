@@ -243,6 +243,25 @@ public abstract class ThriftCLIService extends AbstractService implements TCLISe
     errorStatus.setErrorMessage("Delegation token is not supported");
     return errorStatus;
   }
+  @Override
+  public TUploadDataResp UploadData(TUploadDataReq req) throws TException {
+    TUploadDataResp resp = new TUploadDataResp();
+    resp.setStatus(notSupportedErrorStatus("UploadData"));
+    return resp;
+  }
+
+  @Override
+  public TDownloadDataResp DownloadData(TDownloadDataReq req) throws TException {
+    TDownloadDataResp resp = new TDownloadDataResp();
+    resp.setStatus(notSupportedErrorStatus("DownloadData"));
+    return resp;
+  }
+
+  private TStatus notSupportedErrorStatus(String operation) {
+    TStatus errorStatus = new TStatus(TStatusCode.ERROR_STATUS);
+    errorStatus.setErrorMessage(operation + " is not supported");
+    return errorStatus;
+  }
 
   @Override
   public TOpenSessionResp OpenSession(TOpenSessionReq req) throws TException {
